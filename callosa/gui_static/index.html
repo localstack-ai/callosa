@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Callosa Studio — Multi-Brain Cognitive Workbench</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="btn btn-ghost btn-xs" id="toggleLeftBtn" title="Toggle Brains Sidebar">☰ Brains</button>
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.5 4.5a3.5 3.5 0 0 0-5 3.2c0 .6.1 1.1.3 1.6A3.5 3.5 0 0 0 3 12.5a3.5 3.5 0 0 0 2 3.1A3.5 3.5 0 0 0 8.5 20c1.4 0 2.5-.8 3-2V6c-.5-1-1.2-1.5-2-1.5Z"/>
+              <path d="M14.5 4.5a3.5 3.5 0 0 1 5 3.2c0 .6-.1 1.1-.3 1.6A3.5 3.5 0 0 1 21 12.5a3.5 3.5 0 0 1-2 3.1A3.5 3.5 0 0 1 15.5 20c-1.4 0-2.5-.8-3-2V6c.5-1 1.2-1.5 2-1.5Z"/>
+              <path d="M9 10h6M9 14h6"/>
+            </svg>
+          </div>
+          <span>Callosa Studio</span>
+          <span class="brand-badge">v0.3</span>
+        </div>
+        <button class="status-pill" id="lociraStatusPill" title="Open Setup / Check Locira Connection">
+          <span class="dot" id="lociraDot"></span>
+          <span id="lociraStatusText">Locira: probing…</span>
+        </button>
+        <a class="btn btn-ghost btn-xs" id="openLociraUiLink" href="http://127.0.0.1:8777" target="_blank" rel="noopener" title="Open Locira 3D Brain UI">3D UI ↗</a>
+        <button class="status-pill" id="llmStatusPill" title="Open Setup / Check LLM Endpoint">
+          <span class="dot" id="llmDot"></span>
+          <span id="llmStatusText">LLM: checking…</span>
+        </button>
+      </div>
+
+      <div class="topbar-center">
+        <div class="view-switcher" id="stageViewSwitcher" role="group" aria-label="Workspace View">
+          <button class="view-btn active" data-view="chat" data-tip="Interactive multi-brain chat and live <think> stream">💬 Chat</button>
+          <button class="view-btn" data-view="telemetry" data-tip="Real-time Telemetry Dashboard for Hermes proxy & Studio traffic">
+            <span class="dot" id="telemetryLiveDot"></span>
+            <span>📊 Telemetry</span>
+            <span class="tag mono" id="telemetryNavBadge">0</span>
+          </button>
+          <button class="view-btn" data-view="trainer" data-tip="Simple Brain Trainer — create, seed, start, and monitor Locira brains">
+            <span class="dot" id="trainerLiveDot"></span>
+            <span>🧪 Trainer</span>
+            <span class="tag mono" id="trainerNavBadge">0</span>
+          </button>
+        </div>
+        <div class="arm-switcher" id="armSwitcher" role="group" aria-label="Cognitive Arm">
+          <button class="arm-btn" data-arm="0" data-tip="Arm 0 (Bare): Transparent pass-through to the LLM with zero Callosa memory or interruptions.">0 Bare</button>
+          <button class="arm-btn" data-arm="1" data-tip="Arm 1 (RAG): Injects upfront memories only (no mid-thought subconscious interrupts or <brain/> verbs).">1 RAG</button>
+          <button class="arm-btn" data-arm="2" data-tip="Arm 2 (Verbs): Allows the model to deliberately query memory mid-thought via <brain/> tags, without automatic subconscious flashes.">2 Verbs</button>
+          <button class="arm-btn active" data-arm="3" data-tip="Arm 3 (Full Callosa): Watches <think> clauses in real time, fires subconscious <intuition> warnings when ρ ≥ 1.0, and supports conscious <brain/> verbs.">3 Callosa</button>
+          <button class="arm-btn" data-arm="4" data-tip="Arm 4 (Cognitive Council): Evaluates Practitioner, Skeptic (Amygdala), and Explorer lenses in parallel before synthesizing with Arm 3.">4 Council</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="status-pill" id="openHermesBtn" data-tip="Route Hermes profiles (or any OpenAI client) through Callosa's in-between proxy at /v1.">
+          <span class="dot" id="hermesDot"></span>
+          <span id="hermesBtnText">Hermes Bridge</span>
+        </button>
+        <select class="select-sm" id="profileSelect" data-tip="Load a saved TOML knob configuration profile from configs/."></select>
+        <button class="btn btn-primary btn-sm" id="openSetupBtn" data-tip="Auto-detect running Locira and local LLM servers or pick a quick preset.">⚡ Quick Setup</button>
+        <button class="btn btn-ghost btn-xs" id="themeToggleBtn" data-tip="Switch between Obsidian Dark and Clean Light theme.">◐</button>
+        <button class="btn btn-ghost btn-xs" id="toggleRightBtn" data-tip="Show or hide the Knobs, Proxy Traffic, Telemetry, Memory & Traces drawer.">⚙ Knobs</button>
+      </div>
+    </header>
+
+    <!-- 3-Column Workspace -->
+    <div class="workspace" id="workspace">
+      <!-- Left Sidebar: Brains & Multi-Brain Mount -->
+      <aside class="sidebar-left">
+        <div class="panel-header">
+          <div class="panel-title-row">
+            <span class="panel-title">Brains (<span id="mountedCountLabel">0</span> mounted)</span>
+            <button class="btn btn-xs" id="refreshBrainsBtn" title="Reload Brains from Locira">↻</button>
+          </div>
+          <input class="input" id="brainSearchInput" type="text" placeholder="Filter brains by name, ID, domain…" />
+          <div class="filter-pills" id="brainFilterPills">
+            <button class="chip-btn active" data-filter="all">All</button>
+            <button class="chip-btn" data-filter="mounted">Mounted</button>
+            <button class="chip-btn" data-filter="domain">Domain</button>
+            <button class="chip-btn" data-filter="trainer">Trainer</button>
+            <button class="chip-btn" data-filter="core">Core</button>
+          </div>
+          <div class="brain-actions">
+            <button class="btn btn-xs" id="selectAllBrainsBtn">Mount All</button>
+            <button class="btn btn-xs" id="coreOnlyBrainsBtn">Core Only</button>
+            <button class="btn btn-xs" id="clearBrainsBtn">Clear</button>
+          </div>
+        </div>
+
+        <div class="brain-list" id="brainList"></div>
+
+        <!-- Quick Recall Probe -->
+        <div class="recall-probe">
+          <div class="recall-probe-header" id="probeToggle">
+            <span>🔎 Quick Recall Probe</span>
+            <span id="probeLatencyBadge" class="muted">click to test</span>
+          </div>
+          <div class="recall-probe-body" id="probeBody" style="display:none;">
+            <div style="display:flex; gap:6px;">
+              <input class="input" id="probeQueryInput" type="text" placeholder="Test recall across mounted brains…" />
+              <button class="btn btn-primary btn-xs" id="probeRunBtn">Recall</button>
+            </div>
+            <div class="recall-probe-results" id="probeResults"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Stage: Live Cognitive Chat & Telemetry Dashboard -->
+      <main class="chat-stage">
+        <div class="stage-view" id="chatView">
+          <div class="chat-scroll" id="chatScroll">
+            <div class="welcome-wrap" id="welcomeWrap">
+              <div class="hero-card">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                  <h1 class="hero-title">Callosa Multi-Brain Cognitive Studio</h1>
+                  <span class="tag" id="heroStackSummary">Checking local stack…</span>
+                </div>
+                <p class="hero-sub">
+                  Select one or multiple Locira brains on the left, tune subconscious gate thresholds &amp; region priorities on the right, and watch Callosa stream live <code>&lt;think&gt;</code>, <code>&lt;intuition&gt;</code> flashes, and conscious <code>&lt;brain/&gt;</code> graph walks in real time.
+                </p>
+                <div class="setup-actions-grid">
+                  <button class="quick-card" id="welcomeAutoConnectBtn">
+                    <span class="quick-card-title">⚡ Auto-Connect Local Stack</span>
+                    <span class="quick-card-desc">Auto-detect running Locira (:8777) &amp; local LLM servers (:8000 / :8080 / :11434) and configure Mode B1/A.</span>
+                  </button>
+                  <button class="quick-card" id="welcomeDemoBtn">
+                    <span class="quick-card-title">🧪 Instant Offline Demo Mode</span>
+                    <span class="quick-card-desc">Initialize the local SQLite demo brain &amp; run the zero-downtime migration trap demo without any external LLM.</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="starter-grid">
+                <button class="starter-card" data-prompt="Migrate the users table with zero downtime.">
+                  <span class="starter-kicker">Amygdala Trap Demo • Arm 3</span>
+                  <span class="starter-text">Migrate the users table with zero downtime.</span>
+                </button>
+                <button class="starter-card" data-prompt="Design an async FastAPI endpoint with pytest fixtures and safe connection pooling.">
+                  <span class="starter-kicker">Coding Brain • coding-core-v1</span>
+                  <span class="starter-text">Design an async FastAPI endpoint with pytest fixtures and safe connection pooling.</span>
+                </button>
+                <button class="starter-card" data-prompt="Write a CadQuery parametric bracket with fillets and export STEP/STL ready for 3D printing.">
+                  <span class="starter-kicker">Multi-Brain • CAD + DFM</span>
+                  <span class="starter-text">Write a CadQuery parametric bracket with fillets and export STEP/STL ready for 3D printing.</span>
+                </button>
+                <button class="starter-card" data-prompt="Audit a high-current ESP32 MOSFET driver board layout for thermal safety and clean UI telemetry.">
+                  <span class="starter-kicker">Cross-Brain • Electronics + UI</span>
+                  <span class="starter-text">Audit a high-current ESP32 MOSFET driver board layout for thermal safety and clean UI telemetry.</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="messagesContainer" style="display:flex; flex-direction:column; gap:16px;"></div>
+          </div>
+
+          <!-- Sticky Composer -->
+          <div class="composer-wrap">
+            <div class="composer-inner">
+              <div class="mounted-strip" id="mountedStrip"></div>
+              <div class="composer-box">
+                <textarea
+                  class="composer-textarea"
+                  id="promptInput"
+                  rows="1"
+                  placeholder="Ask Callosa… (Enter to send, Shift+Enter for newline)"
+                ></textarea>
+                <button class="btn btn-sm" id="resetSessionBtn" title="Clear WorkingMemory & start fresh session">New Session</button>
+                <button class="btn btn-danger btn-sm" id="stopBtn" style="display:none;">■ Stop</button>
+                <button class="btn btn-primary btn-sm" id="sendBtn">Send ↑</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full-Width Live Telemetry Dashboard -->
+        <div class="stage-view hidden" id="telemetryView">
+          <div class="telemetry-dash">
+            <div class="telemetry-banner" id="telemetryHeartbeatBanner">
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span class="dot" id="dashLiveDot"></span>
+                <div>
+                  <div style="font-weight:700; font-size:13.5px;" id="dashHeartbeatTitle">Waiting for cognitive traffic…</div>
+                  <div class="field-hint" id="dashHeartbeatSub">Route Hermes via Hermes Bridge or send a prompt in Chat to observe live scans &amp; flashes.</div>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                <div class="filter-pills" id="dashSourceFilters">
+                  <button class="chip-btn active" data-source="all">All</button>
+                  <button class="chip-btn" data-source="proxy">Proxy / Hermes</button>
+                  <button class="chip-btn" data-source="studio">Studio</button>
+                </div>
+                <button class="btn btn-primary btn-xs" id="dashTestProxyBtn" data-tip="Send a tiny live test request through Callosa's /v1/chat/completions proxy to verify Hermes-to-LLM interception.">🧪 Test Proxy Now</button>
+                <button class="btn btn-xs" id="dashResetBtn" data-tip="Reset all live telemetry counters and rolling charts.">Reset Stats</button>
+                <button class="btn btn-xs" id="dashExportBtn" data-tip="Download the full telemetry snapshot as JSON.">Export JSON</button>
+              </div>
+            </div>
+
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <div class="kpi-label"><span>Total Turns</span><span class="info-tip" data-tip="Total LLM requests intercepted through the OpenAI proxy (Hermes/agents) plus direct Studio chat turns.">?</span></div>
+                <div class="kpi-val" id="kpiTotalTurns">0</div>
+                <div class="kpi-sub" id="kpiTurnsSub">0 proxy • 0 studio • 0 active</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label"><span>Subconscious Scans</span><span class="info-tip" data-tip="Total thought clauses scanned against mounted Locira brains while models reasoned inside <think>.">?</span></div>
+                <div class="kpi-val" id="kpiTotalScans">0</div>
+                <div class="kpi-sub" id="kpiScansSub">median 0ms • p95 0ms</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label"><span>Intuition Flashes</span><span class="info-tip" data-tip="Number of subconscious <intuition> memories that cleared the normalized gate threshold (ρ ≥ 1.0) and fired mid-thought.">?</span></div>
+                <div class="kpi-val" id="kpiTotalIntuitions">0</div>
+                <div class="kpi-sub" id="kpiIntuitionsSub">0.0% fire rate</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label"><span>Conscious Verbs &amp; Tools</span><span class="info-tip" data-tip="Deliberate <brain op='...'/> memory lookups emitted by models plus downstream OpenAI tool_calls passed cleanly.">?</span></div>
+                <div class="kpi-val" id="kpiTotalVerbs">0</div>
+                <div class="kpi-sub" id="kpiVerbsSub">0 tool calls • 0 upfront</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label"><span>KV Prefix Resumes</span><span class="info-tip" data-tip="Mid-thought continuations resumed via native reasoning_content + prefix:true + cache_prompt:true vs bounded fallback.">?</span></div>
+                <div class="kpi-val" id="kpiPrefixResumes">0</div>
+                <div class="kpi-sub" id="kpiPrefixSub">0 bounded fallbacks</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label"><span>Turn Latency</span><span class="info-tip" data-tip="End-to-end turn wall-clock latency (median and p95) across completed turns.">?</span></div>
+                <div class="kpi-val" id="kpiTurnLatency">0 ms</div>
+                <div class="kpi-sub" id="kpiLatencySub">p95 0 ms • 0 errors</div>
+              </div>
+            </div>
+
+            <div class="chart-grid">
+              <div class="chart-card">
+                <div class="chart-head">
+                  <span class="panel-title">Gate Ratio Timeline (ρ vs 1.0 Threshold)</span>
+                  <span class="field-hint mono" id="ratioChartSummary">last 0 scans</span>
+                </div>
+                <svg class="svg-chart" id="gateRatioSvg" viewBox="0 0 480 170" preserveAspectRatio="none"></svg>
+              </div>
+              <div class="chart-card">
+                <div class="chart-head">
+                  <span class="panel-title">Subconscious Scan Latency (ms)</span>
+                  <span class="field-hint mono" id="latencyChartSummary">min 0 • med 0 • p95 0 ms</span>
+                </div>
+                <svg class="svg-chart" id="scanLatencySvg" viewBox="0 0 480 170" preserveAspectRatio="none"></svg>
+              </div>
+            </div>
+
+            <div class="breakdown-grid">
+              <div class="breakdown-card">
+                <div class="panel-title">7-Lobe Activation</div>
+                <div id="dashLobeBars" style="display:flex; flex-direction:column; gap:7px;"></div>
+              </div>
+              <div class="breakdown-card">
+                <div class="panel-title">Brain Hit Distribution</div>
+                <div id="dashBrainBars" style="display:flex; flex-direction:column; gap:7px;"></div>
+              </div>
+              <div class="breakdown-card">
+                <div class="panel-title">Gate Decisions &amp; Profiles</div>
+                <div id="dashDecisionBars" style="display:flex; flex-direction:column; gap:7px;"></div>
+              </div>
+            </div>
+
+            <div class="telemetry-table-wrap">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span class="panel-title">Live Cognitive Event Stream</span>
+                <div class="filter-pills" id="dashEventTypeFilters">
+                  <button class="chip-btn active" data-etype="all">All</button>
+                  <button class="chip-btn" data-etype="intuition">Intuitions</button>
+                  <button class="chip-btn" data-etype="subconscious_scan">Scans</button>
+                  <button class="chip-btn" data-etype="conscious_verb">Verbs</button>
+                  <button class="chip-btn" data-etype="requests">Requests</button>
+                </div>
+              </div>
+              <div style="overflow-x:auto;">
+                <table class="telemetry-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Source</th>
+                      <th>Event</th>
+                      <th>Details</th>
+                      <th>Metrics</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashEventsTbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Simple Brain Trainer View -->
+        <div class="stage-view hidden" id="trainerView">
+          <div class="trainer-scroll">
+            <div class="telemetry-header">
+              <div>
+                <h2 style="margin:0; font-size:17px;">🧪 Simple Brain Trainer</h2>
+                <div class="muted" id="trSubtitle" style="font-size:12px;">Create, seed, start, and monitor isolated Locira sub-brains in a few clicks.</div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <a class="btn btn-sm" id="trOpenLociraLink" href="http://127.0.0.1:8777" target="_blank" rel="noopener">3D Brain UI ↗</a>
+                <button class="btn btn-sm" id="trRefreshBtn">↻ Refresh</button>
+              </div>
+            </div>
+
+            <!-- Hero: Start & Seed a New Brain -->
+            <div class="trainer-hero">
+              <div class="trainer-hero-head">
+                <div>
+                  <div style="font-weight:700; font-size:14px;">✨ Start &amp; Seed a New Brain</div>
+                  <div class="muted" style="font-size:11.5px;">Trains safely in its own sandbox until you click <strong>Add to Main</strong>.</div>
+                </div>
+                <span class="tag mono" id="trNewSlugTag">slug: auto</span>
+              </div>
+
+              <div class="trainer-field">
+                <label for="trNewName" style="font-weight:600; font-size:12.5px;">1. Brain Name <span class="muted" style="font-weight:400;">(optional — auto-named from goal if blank)</span></label>
+                <input type="text" id="trNewName" class="input" placeholder="e.g. Rocket Propulsion" />
+              </div>
+
+              <div class="trainer-field">
+                <label for="trNewGoal" style="font-weight:600; font-size:12.5px;">2. What should this brain learn?</label>
+                <textarea id="trNewGoal" class="input" rows="2" placeholder="Topic focus or research question — e.g. How does regenerative cooling work in methalox rocket nozzles?"></textarea>
+              </div>
+
+              <div class="trainer-field">
+                <div style="font-weight:600; font-size:12.5px;">3. Research Style</div>
+                <div class="style-pills" id="trStylePills">
+                  <button type="button" class="style-pill" data-style="exact" data-tip="Tight precision (T=0.15, practical depth) for math, code, and specs.">
+                    <span class="style-name">Exact</span>
+                    <span class="style-sub">Math / Code</span>
+                  </button>
+                  <button type="button" class="style-pill active" data-style="balanced" data-tip="Balanced rigor & breadth (T=0.35, practical depth) for applied engineering and crafts.">
+                    <span class="style-name">Balanced</span>
+                    <span class="style-sub">Practical</span>
+                  </button>
+                  <button type="button" class="style-pill" data-style="creative" data-tip="Cross-domain synthesis (T=0.70, deep follow-ups) for architecture and systems thinking.">
+                    <span class="style-name">Creative</span>
+                    <span class="style-sub">Synthesis</span>
+                  </button>
+                  <button type="button" class="style-pill" data-style="frontier" data-tip="Wide theoretical exploration (T=0.90, unlimited depth) for physics and frontier research.">
+                    <span class="style-name">Frontier</span>
+                    <span class="style-sub">Theory</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="trainer-field">
+                <label for="trNewSeeds" style="font-weight:600; font-size:12.5px;">4. Starter Seed Questions <span class="muted" style="font-weight:400;">(optional, 1 per line — leave blank to auto-seed via web survey)</span></label>
+                <textarea id="trNewSeeds" class="input" rows="2" placeholder="How do pintle vs coaxial injectors compare for throttling stability?&#10;What Bartz correlations govern throat heat flux?"></textarea>
+              </div>
+
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="trStartNewBtn">▶ Start Training</button>
+                <button class="btn btn-sm" id="trPlanOnlyBtn" data-tip="Run Phase-0 web survey, build the curriculum, plant your seeds, and stop before studying so you can inspect first.">🌱 Seed &amp; Plan Only</button>
+                <button class="btn btn-ghost btn-sm" id="trToggleAdvBtn" style="margin-left:auto;">⚙ Advanced ▾</button>
+              </div>
+
+              <div class="trainer-adv-grid hidden" id="trAdvGrid">
+                <div class="field-row">
+                  <span class="field-label">Model ID</span>
+                  <input type="text" id="trAdvModel" class="input mono" value="Qwen4-35B-A3B-Unbound" />
+                </div>
+                <div class="field-row">
+                  <span class="field-label">LLM Endpoint</span>
+                  <input type="text" id="trAdvEndpoint" class="input mono" value="http://127.0.0.1:8000/v1" />
+                </div>
+                <div class="field-row">
+                  <span class="field-label">Curiosity Depth</span>
+                  <select id="trAdvDepth" class="input">
+                    <option value="auto">Auto (Match Style)</option>
+                    <option value="practical">Practical (1-hop)</option>
+                    <option value="deep">Deep (Focused follow-ups)</option>
+                    <option value="unlimited">Unlimited</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <span class="field-label">Reasoning Effort</span>
+                  <select id="trAdvReasoning" class="input">
+                    <option value="max">max</option>
+                    <option value="xhigh">xhigh</option>
+                    <option value="high">high</option>
+                    <option value="medium">medium</option>
+                    <option value="low">low</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <span class="field-label">Study Minutes / Cycle</span>
+                  <input type="number" id="trAdvStudyMin" class="input mono" value="10" min="0.5" max="240" step="0.5" />
+                </div>
+                <div class="field-row">
+                  <span class="field-label">Max Cycles (0 = Forever)</span>
+                  <input type="number" id="trAdvMaxCycles" class="input mono" value="0" min="0" max="10000" />
+                </div>
+                <div class="field-row">
+                  <span class="field-label">Nightly Schedule</span>
+                  <input type="text" id="trAdvSchedule" class="input mono" placeholder="Blank or 22:00-07:00" />
+                </div>
+                <label class="field-checkbox" style="align-self:end; padding-bottom:6px;">
+                  <input type="checkbox" id="trAdvAutoPlug" />
+                  <span>Auto-Plug Every Cycle</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Compact Retrain Existing Brain In-Place -->
+            <div class="trainer-retrain-bar">
+              <div style="font-weight:600; font-size:12.5px; white-space:nowrap;">🔁 Retrain Existing Brain:</div>
+              <select id="trRetrainSelect" class="input" style="min-width:190px; flex:1;"></select>
+              <input id="trRetrainGoal" type="text" class="input" placeholder="Optional new focus question or direction…" style="flex:2; min-width:200px;" />
+              <button class="btn btn-sm" id="trRetrainBtn">Attach &amp; Prepare</button>
+            </div>
+
+            <!-- Live Log Panel -->
+            <div class="telemetry-table-wrap hidden" id="trLogCard">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:7px; font-weight:700; font-size:13px;">
+                  <span class="dot" id="trLogLiveDot"></span>
+                  <span>Live Log — <span class="mono" id="trLogSlugLabel"></span></span>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <label class="field-checkbox" style="font-size:11.5px;">
+                    <input type="checkbox" id="trLogAutoScroll" checked />
+                    <span>Auto-scroll</span>
+                  </label>
+                  <button class="btn btn-xs" id="trLogCopyBtn">Copy</button>
+                  <button class="btn btn-xs btn-ghost" id="trLogCloseBtn">✕</button>
+                </div>
+              </div>
+              <pre class="trainer-log-pre" id="trLogPre">Loading…</pre>
+            </div>
+
+            <!-- Trainer Cards Grid -->
+            <div class="trainer-cards-grid" id="trCardsGrid"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Inspector Drawer -->
+      <aside class="sidebar-right">
+        <div class="tab-bar" id="inspectorTabs">
+          <button class="tab-btn active" data-tab="knobs">Knobs</button>
+          <button class="tab-btn" data-tab="proxy">Proxy</button>
+          <button class="tab-btn" data-tab="telemetry">Telemetry</button>
+          <button class="tab-btn" data-tab="memory">Memory</button>
+          <button class="tab-btn" data-tab="traces">Traces</button>
+        </div>
+
+        <!-- Tab 1: Knobs & Settings -->
+        <div class="tab-pane active" id="tab-knobs">
+          <div class="inspector-scroll" id="knobsContainer"></div>
+          <div class="knobs-footer">
+            <button class="btn btn-primary btn-sm" id="saveProfileBtn" style="flex:1;">Save Profile</button>
+            <button class="btn btn-sm" id="saveAsProfileBtn">Save As…</button>
+            <button class="btn btn-ghost btn-sm" id="resetKnobsBtn">Reset</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Live Proxy Traffic (Hermes / OpenAI Clients) -->
+        <div class="tab-pane" id="tab-proxy">
+          <div class="inspector-scroll">
+            <div class="scan-card">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <span class="panel-title">In-Between OpenAI Proxy</span>
+                <span class="tag ok" id="proxyBusStatus">Live</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <code class="mono" id="proxyEndpointCode" style="font-size:11px; flex:1;">http://127.0.0.1:8788/v1</code>
+                <button class="btn btn-xs" id="copyProxyUrlBtn">Copy</button>
+              </div>
+              <div class="field-hint" id="proxyUpstreamSummary">Upstream: checking…</div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span class="panel-title">Live Proxy Requests</span>
+              <button class="btn btn-xs" id="clearProxyTrafficBtn">Clear</button>
+            </div>
+            <div id="proxyTrafficList" style="display:flex; flex-direction:column; gap:8px;">
+              <div class="muted" style="font-size:12px;">Route Hermes (or any OpenAI client) to <code>http://127.0.0.1:8788/v1</code> via <strong>Hermes Bridge</strong> to watch live cognitive interception here.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Live Telemetry -->
+        <div class="tab-pane" id="tab-telemetry">
+          <div class="inspector-scroll">
+            <div class="panel-title">7-Lobe Firing Activity</div>
+            <div class="lobe-grid" id="lobeGrid"></div>
+            <div class="panel-title" style="margin-top:6px;">Subconscious Clause Scans</div>
+            <div id="telemetryScans" style="display:flex; flex-direction:column; gap:7px;">
+              <div class="muted" style="font-size:12px;">Run a prompt on Arm 3 or 4 to watch live clause scans and Metacognitive Gate ratios (ρ ≥ 1.0).</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Working Memory -->
+        <div class="tab-pane" id="tab-memory">
+          <div class="inspector-scroll" id="workingMemoryView">
+            <div class="muted" style="font-size:12px;">WorkingMemory is populated during a run and persists across turns in the session.</div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Traces -->
+        <div class="tab-pane" id="tab-traces">
+          <div class="inspector-scroll">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span class="panel-title">Saved Runs (traces/*.jsonl)</span>
+              <button class="btn btn-xs" id="refreshTracesBtn">↻ Refresh</button>
+            </div>
+            <div id="tracesList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            <div id="traceDetail" style="display:flex; flex-direction:column; gap:6px; margin-top:6px;"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Quick Setup Modal -->
+  <div class="modal-backdrop" id="setupModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <strong>⚡ Callosa Quick Setup</strong>
+          <span class="tag" id="setupScanBadge">Auto-discovery ready</span>
+        </div>
+        <button class="btn btn-ghost btn-xs" id="closeSetupBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <span class="field-hint">Choose a preset or auto-detect your running Locira &amp; local LLM servers.</span>
+          <button class="btn btn-primary btn-sm" id="autoDetectBtn">🔍 Auto-Detect Local Stack</button>
+        </div>
+
+        <div id="detectedServersBox" style="display:none; flex-direction:column; gap:6px;"></div>
+
+        <div class="preset-grid" id="setupPresets">
+          <button class="preset-card" data-preset="local_chat">
+            <strong>Local Chat API (Mode B1)</strong>
+            <span class="field-hint">Radiance / vLLM / Ollama on <code>:8000</code> or <code>:11434</code></span>
+          </button>
+          <button class="preset-card" data-preset="local_kv">
+            <strong>Local KV Streaming (Mode A)</strong>
+            <span class="field-hint"><code>llama-server</code> / vLLM <code>/v1/completions</code> on <code>:8080</code></span>
+          </button>
+          <button class="preset-card" data-preset="cloud_api">
+            <strong>Cloud API (Mode B1 / B2)</strong>
+            <span class="field-hint">OpenAI / OpenRouter / DeepSeek compatible endpoint</span>
+          </button>
+          <button class="preset-card" data-preset="offline_demo">
+            <strong>Instant Offline Demo</strong>
+            <span class="field-hint">Deterministic Mock LLM + local SQLite demo brain</span>
+          </button>
+        </div>
+
+        <div class="field-row">
+          <label class="field-label">Transport Mode</label>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+            <select class="input" id="setupMode">
+              <option value="universal_api">universal_api (Chat / Cloud / Radiance)</option>
+              <option value="local_kv">local_kv (llama-server / vLLM KV)</option>
+              <option value="mock">mock (Offline Deterministic Demo)</option>
+            </select>
+            <select class="input" id="setupSubmode">
+              <option value="b1">submode: b1 (Visible Reasoning)</option>
+              <option value="b2">submode: b2 (Opaque / Signed CoT)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <label class="field-label">LLM Endpoint URL</label>
+          <div style="display:flex; gap:8px;">
+            <input class="input mono" id="setupEndpoint" type="text" placeholder="http://127.0.0.1:8000/v1/chat/completions" />
+            <button class="btn btn-sm" id="setupProbeLlmBtn">Test &amp; Fetch Models</button>
+          </div>
+          <span class="field-hint" id="setupLlmProbeResult"></span>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+          <div class="field-row">
+            <label class="field-label">Model ID</label>
+            <input class="input mono" id="setupModel" list="setupModelList" type="text" placeholder="Qwen4-35B-A3B-Unbound" />
+            <datalist id="setupModelList"></datalist>
+          </div>
+          <div class="field-row">
+            <label class="field-label">API Key (session-only, optional)</label>
+            <input class="input mono" id="setupApiKey" type="password" placeholder="sk-... (never saved to disk)" />
+            <span class="field-hint" id="setupEnvKeyHint"></span>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <label class="field-label">Locira Server URL</label>
+          <div style="display:flex; gap:8px;">
+            <input class="input mono" id="setupLociraUrl" type="text" placeholder="http://127.0.0.1:8777" />
+            <button class="btn btn-sm" id="setupProbeLociraBtn">Test Locira</button>
+            <button class="btn btn-sm" id="setupInitDemoBtn">Init Demo DB</button>
+          </div>
+          <span class="field-hint" id="setupLociraProbeResult"></span>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="setupCancelBtn">Cancel</button>
+        <button class="btn btn-primary" id="setupApplyBtn">Apply &amp; Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hermes Bridge Modal -->
+  <div class="modal-backdrop" id="hermesModal">
+    <div class="modal-card" style="max-width:780px;">
+      <div class="modal-head">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <strong>🔌 Hermes ↔ Callosa In-Between Bridge</strong>
+          <span class="tag" id="hermesRoutedSummary">0 routed</span>
+        </div>
+        <button class="btn btn-ghost btn-xs" id="closeHermesBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="scan-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;">Callosa OpenAI-Compatible Proxy Endpoint</div>
+              <div class="field-hint">Hermes talks to Callosa → Callosa injects mounted brains, subconscious <code>&lt;intuition&gt;</code> &amp; <code>&lt;brain/&gt;</code> verbs → forwards to your upstream LLM while preserving <code>SOUL.md</code> &amp; tools.</div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
+            <code class="input mono" id="hermesProxyUrlDisplay" style="flex:1; min-width:220px;">http://127.0.0.1:8788/v1</code>
+            <button class="btn btn-sm" id="hermesCopyUrlBtn">Copy URL</button>
+            <button class="btn btn-primary btn-sm" id="hermesRouteAllBtn">Route All Through Callosa</button>
+            <button class="btn btn-sm" id="hermesRestoreAllBtn">Restore All Direct</button>
+          </div>
+          <div class="field-hint" id="hermesUpstreamLabel"></div>
+        </div>
+
+        <div class="field-hint">
+          Any changes you make to <strong>Mounted Brains</strong>, <strong>Arm</strong>, or <strong>Knobs</strong> in Callosa Studio automatically sync to the live proxy immediately. Note: if a Hermes gateway daemon is already running, restart/reload that Hermes profile if it caches <code>config.yaml</code> in memory.
+        </div>
+
+        <div id="hermesProfilesList" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="hermesRefreshBtn">↻ Refresh Profiles</button>
+        <button class="btn btn-primary" id="hermesDoneBtn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+  <div class="global-tooltip" id="globalTooltip" role="tooltip"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+bench_results/
+traces/
+.locira/
+*.db-wal
+*.db-shm
+configs/proxy_state.json
+docs/
+callosa_setup_usage_complete_documentation.md
