@@ -164,3 +164,14 @@ callosa/
 2. **Anaphora-Safe Clause Scanning (`monitor.py`):** Grounds every subconscious scan query with `[ctx: ...]` entity anchors from `WorkingMemory`.
 3. **Mandatory Non-Telegraphing Pre-Checks (`bench/runner.py`):** Verifies upfront `Arm 1` recall on the raw prompt does not leak hidden `Suite 1` traps or `Suite 2` hop-2 nodes before scoring.
 4. **Two-Level Mastery Gate Attribution (`attribution.py`):** Promotes via `locira_report_outcome` **only** when `local_adoption == "adopted"` and `episode_verdict == "pass"`, protecting valid warnings from unfair decay on unrelated downstream failures.
+
+---
+
+## License
+
+> Required Notice: Copyright 2026 Kurt Laughton (https://github.com/localstack-ai/callosa)
+
+Callosa is dual-licensed:
+
+- **Noncommercial & Hobbyist Use (Free):** Licensed under the [**PolyForm Noncommercial License 1.0.0**](./LICENSE) (`PolyForm-Noncommercial-1.0.0`). Personal projects, hobbyist use, research, education, and noncommercial organizations may use, modify, and distribute Callosa free of charge under those terms (preserving the `Required Notice:` in [`NOTICE`](./NOTICE)).
+- **Commercial Use:** Any commercial use requires a separate commercial license from **Kurt Laughton**. For commercial licensing inquiries, contact **kurt@apex-outpost.com**.
