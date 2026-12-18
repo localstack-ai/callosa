@@ -5,73 +5,212 @@
 <h1 align="center">Callosa v2.0</h1>
 
 <p align="center">
-  <strong>Clean-room, zero-CLI, auto-discovering Locira companion OpenAI proxy &amp; Callosa Studio.</strong>
+  <strong>Stream-Interleaved Metacognitive Memory Control Plane</strong><br />
+  <em>Asynchronous Cognitive Interrupt Proxy &amp; Dual Web Studio for Reasoning LLMs</em>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-Single_Binary-b7410e?style=flat-square&logo=rust&logoColor=white" alt="Rust Single Binary" />
+  <img src="https://img.shields.io/badge/OpenAI-Compatible_Proxy-10a37f?style=flat-square" alt="OpenAI Compatible Proxy" />
+  <img src="https://img.shields.io/badge/Setup-Zero--CLI_Auto--Discovery-5e5ce6?style=flat-square" alt="Zero-CLI Auto-Discovery" />
+  <img src="https://img.shields.io/badge/Memory-Locira_Companion-38bdf8?style=flat-square" alt="Locira Companion" />
+  <img src="https://img.shields.io/badge/Release-v2.0.0-7a78ff?style=flat-square" alt="Release v2.0.0" />
 </p>
 
 ---
 
-## Overview
+## The Problem Callosa Solves: The Metacognition Trap
 
-**Callosa v2.0** is a single-binary Rust proxy that automatically scans `127.0.0.1` and active LAN `/24` subnets for running local LLM servers (vLLM, Radiance, `llama-server`, Ollama, LM Studio, TabbyAPI) and **Locira** (`locira ui`). It exposes an OpenAI-compatible proxy (`0.0.0.0:8790` by default), opens a web GUI (**Classic UI** at `/` and **Callosa Studio** at `/studio`) showing exactly where to point your agent, and injects real-time Locira `<intuition>` flashes and `<brain/>` graph walks into any reasoning LLM stream.
+Every modern memory system for LLMs suffers from **The Metacognition Trap**:
 
-### Key Features
-- **Zero-CLI Setup & Control:** Scans your network on launch, auto-selects defaults, opens the GUI, and includes a full **Settings** view (including live port/host rebinding) persisted to `~/.config/callosa/state.json` (automatically migrated from legacy `~/.config/callosa-next/state.json`).
-- **Two Synchronized UIs:** Classic dark telemetry UI (`/`) with a one-click **✦ Callosa Studio** switch button, plus the multi-view **Callosa Studio** dashboard (`/studio`).
-- **Pure Locira Companion:** Connects to Locira over HTTP (`/v1/brains`, `/v1/recall`, `/v1/viewer/*`, `/v1/telemetry/event`). When Locira is offline, Callosa seamlessly stays up in transparent pass-through mode.
-- **Clean-Room Rust Binary:** Single fast native executable with embedded HTML/CSS/JS UIs and zero runtime dependencies.
+- **Upfront RAG guesses too early.** Before the model starts reasoning, a single retrieval call guesses what might matter from the user prompt alone. Critical constraints often only become relevant three reasoning steps later, when an intermediate hypothesis collides with a production hazard, schema invariant, or learned rule.
+- **Tool-only memory fails on blind spots.** Giving an agent a `memory_search` tool assumes the model *knows what it doesn't know*. When an LLM is confident in a subtle mistake inside `<think>`, it never pauses to query memory—and it drives straight into the trap.
+
+**Callosa eliminates both failure modes by moving memory retrieval inside the live reasoning stream.** Acting as an OpenAI-compatible control plane between your agent, your local or LAN inference engines, and [Locira](https://github.com/localstack-ai/locira), Callosa runs a dual-channel loop *while the model thinks*:
+
+1. **Subconscious Associative Monitor:** Continuously segments completed clauses in `reasoning_content` / `reasoning` / `<think>`, grounds vague pronouns (`"drop it now"`) with active entity anchors from `WorkingMemory`, and evaluates a threshold-normalized **Metacognitive Interrupt Gate**. When an urgent warning or graduated rule crosses $\rho(m^\star) \ge 1.0$, Callosa pauses generation at a clean boundary, splices an `<intuition>` block mid-thought, and resumes seamlessly.
+2. **Conscious `<brain/>` Verbs:** Lets reasoning models deliberately pause generation mid-thought with self-closing XML tags (`recall`, `walk`, `lineage`, `tensions`, `bridge`, `scratchpad`) to traverse causal graphs or resolve contradictions before committing to an answer or tool call.
+
+### Why Local Open-Weight Models Win Here
+
+Closed cloud reasoning APIs hide or cryptographically sign chain-of-thought traces, forcing memory systems to fall back to coarse turn boundaries. **Local and self-hosted reasoning models** (`vLLM`, `Radiance`, `llama-server`, `Ollama`, `LM Studio`, `TabbyAPI`) expose raw `<think>` / `reasoning_content` token streams and native prefix continuation (`prefix: true` + `cache_prompt: true`), letting Callosa splice sub-second associative interrupts directly into KV-cached reasoning—and automatically fall back to `bounded` continuation when an endpoint doesn't support assistant prefixes.
+
+| Architecture | When Memory Fires | Catches Mid-Thought Blind Spots? | Preserves Local KV Prefix? | Zero-Config Proxy Integration? |
+| :--- | :--- | :--- | :--- | :--- |
+| **Upfront RAG** | Once, before generation | No — blind to mid-derivation pivots | Yes (static prefix) | Varies |
+| **Tool-Only Memory** | Only if the model asks | No — fails on confident mistakes | Turn restart per tool call | Requires agent prompt/tool wiring |
+| **Callosa v2.0** | **Continuous subconscious scan + conscious `<brain/>` verbs** | **Yes — splices `<intuition>` & `<mem>` mid-`<think>`** | **Yes (`prefix: true` + `cache_prompt: true` with `bounded` fallback)** | **Yes — point any OpenAI client at `http://127.0.0.1:8790/v1`** |
+
+---
+
+## Architecture: Dual-Channel Metacognitive Loop
+
+```mermaid
+flowchart LR
+    AGENT["Any OpenAI-Compatible Agent<br/>(Hermes, OpenCode, Cursor, Custom)"] -->|"POST /v1/chat/completions"| PROXY["Callosa v2.0 Proxy<br/>(Clean-Room Rust)"]
+    PROXY <-->|"KV-Preserved Prefix / Bounded Stream"| LLM["Local &amp; LAN LLMs<br/>(vLLM, llama-server, Ollama, Radiance)"]
+    PROXY -->|"Clause Stream + Entity Anchors"| MON["Subconscious Monitor &amp;<br/>Mimicry Sanitizer"]
+    MON -->|"POST /v1/recall"| LOCIRA["Locira HTTP Brains<br/>(Mounted Brains &amp; Graph)"]
+    LOCIRA -->|"Candidates + Brain Region"| GATE["Threshold-Normalized<br/>Metacognitive Gate (ρ ≥ 1.0)"]
+    GATE -->|"&lt;intuition&gt; Splice"| LLM
+    PROXY <-->|"Conscious &lt;brain/&gt; Verbs<br/>(recall / walk / lineage / bridge)"| LOCIRA
+    GATE & PROXY -->|"Live Telemetry &amp; SSE"| UI["Dual Web Studio<br/>(/studio &amp; Classic /) "]
+```
+
+### Key Control-Plane Mechanisms
+
+- **Threshold-Normalized Gate (No Cross-Region Masking):** Evaluates normalized salience $\rho(m) = \frac{S(q_t, m) \cdot w_{\text{trust}} \cdot p_{\text{region}} \cdot b_{\text{conflict}}}{\tau_{r(m)} \cdot \text{scale}} \ge 1.0$ across `(brain, id)` pairs so urgent `amygdala` hazards and active rule conflicts interrupt before lower-priority `hippocampus` matches without being masked by raw cosine similarity.
+- **Mimicry & Loop Immunity:** Streaming depth-tracking XML sanitization (`StreamXmlStripper`) strips model-hallucinated `<intuition>`, `<mem>`, and `<differential>` blocks (even split byte-by-byte across chunks, dual `reasoning`/`reasoning_content` keys, or inline `<think>` blocks) while deduplicating repeated `<brain/>` verbs per turn.
+- **Safe Client Cancellation:** Dropping a downstream SSE client connection immediately aborts upstream token generation and in-flight Locira recall tasks via `tx.closed()` and RAII `ScanTask` guards.
+
+---
+
+## Screenshots
+
+### Callosa Studio — Dark Mode (`/studio`)
+<p align="center">
+  <img src="assets/screenshot-studio-dark.png" alt="Callosa Studio Dark Mode Overview" width="100%" />
+</p>
+
+### Callosa Studio — Light Mode (`/studio`)
+<p align="center">
+  <img src="assets/screenshot-studio-light.png" alt="Callosa Studio Light Mode Overview" width="100%" />
+</p>
+
+### Callosa Studio — Zero-CLI Settings & 7-Lobe Gate Tuning
+<p align="center">
+  <img src="assets/screenshot-studio-settings.png" alt="Callosa Studio Settings and Gate Tuning" width="100%" />
+</p>
+
+### Classic Telemetry UI (`/`) — With One-Click Studio Switcher
+<p align="center">
+  <img src="assets/screenshot-classic.png" alt="Callosa v2.0 Classic Telemetry UI" width="100%" />
+</p>
+
+---
+
+## Core Capabilities
+
+- **Zero-CLI Network Auto-Discovery:** Sweeps `127.0.0.1`, active private `/24` LAN subnets, ARP neighbors, and manual endpoints concurrently for OpenAI-compatible servers (`vLLM`, `Radiance`, `llama-server`, `LM Studio`, `TabbyAPI`), Ollama (`/api/tags`), and Locira (`/v1/brains`).
+- **Multi-Model Registry & Routing:** Exposes all discovered local/LAN models on `GET /v1/models` and routes incoming requests to the matching upstream host (falling back to the configured default model for `local`/`default`/`auto`).
+- **Pure Locira Companion:** Connects cleanly over HTTP (`/v1/brains`, `/v1/recall`, `/v1/viewer/items`, `/v1/viewer/edges`, `/v1/beliefs`, `/v1/telemetry/event`). When Locira is offline or no brains are mounted, Callosa stays online seamlessly in transparent pass-through mode.
+- **Dual Embedded UIs:** Includes **Callosa Studio** (`/studio`, featuring light/dark themes, live activity filters, model/brain managers, and full settings) and the **Classic Telemetry UI** (`/`, with a **✦ Callosa Studio** switcher button).
+- **Live Rebinding & Atomic Persistence:** Edit bind host, proxy port, presets (`Quiet` / `Balanced` / `Active`), continuation mode, and 7-lobe thresholds live in the GUI—saved atomically to `~/.config/callosa/state.json` (with automatic migration from `~/.config/callosa-next/state.json`).
+- **Production Proxy Hardening:** Raw byte-stream forwarding (split multi-byte UTF-8 safe), `64 MiB` request limit for large contexts and base64 vision payloads, `usage` preservation on `stream: false`, and tool-call index guards.
 
 ---
 
 ## Quick Start
 
+### 1. Build & Run
+
 ```bash
+git clone https://github.com/localstack-ai/callosa.git
+cd callosa
 cargo run --release
 ```
 
-Callosa will:
-1. Scan `127.0.0.1` and your LAN `/24` subnet(s) for inference servers and Locira.
-2. Print the GUI URL and Agent Base URLs (`http://127.0.0.1:8790/v1` and LAN IP) in the terminal.
-3. Open the GUI automatically in your browser.
+Callosa automatically:
+1. Binds `0.0.0.0:8790` (accessible locally and across your LAN).
+2. Discovers all running local/LAN inference servers and Locira brains.
+3. Prints your **GUI URLs** and **Agent Base URL** in the terminal and opens the browser dashboard.
 
-Optional CLI flags (all optional — everything is configurable in the **Settings** tab):
+Optional CLI flags (all settings can also be edited and persisted in the GUI):
 
 ```bash
-callosa --host 0.0.0.0 --port 8790 --no-open
+callosa --host 0.0.0.0 --port 8790 --no-open --config ~/.config/callosa/state.json
 ```
+
+### 2. Point Any Agent at Callosa
+
+Any OpenAI-compatible client works immediately with `Base URL: http://127.0.0.1:8790/v1` (placeholder key: `callosa`, with backwards compatibility for `callosa-next`):
+
+```bash
+export OPENAI_BASE_URL="http://127.0.0.1:8790/v1"
+export OPENAI_API_KEY="callosa"
+
+curl http://127.0.0.1:8790/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer callosa" \
+  -d '{"model":"default","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+<details>
+<summary><strong>Hermes, OpenCode, and Cursor / Cline Configuration Examples</strong></summary>
+
+**Hermes (`~/.hermes/config.yaml`):**
+```yaml
+model:
+  provider: custom
+  default: Qwen3-32B-Instruct
+  base_url: http://127.0.0.1:8790/v1
+  api_key: callosa
+```
+
+**OpenCode (`opencode.json`):**
+```json
+{
+  "provider": {
+    "callosa": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "http://127.0.0.1:8790/v1",
+        "apiKey": "callosa"
+      }
+    }
+  }
+}
+```
+
+</details>
 
 ---
 
-## Repository Layout (Clean Code Review Separation)
+## Endpoints Reference
 
-All production source code lives strictly in `src/`. All tests and dev/stray artifacts live strictly in `dev/`:
+| Surface | Route | Purpose |
+| :--- | :--- | :--- |
+| **Web Studio** | `GET /studio` | Callosa Studio UI (Overview, Models, Memory, Activity, Settings, Light/Dark theme) |
+| **Classic UI** | `GET /` | Single-page dark telemetry console with one-click Studio toggle |
+| **OpenAI Proxy** | `GET /v1/models` | Aggregated model list across all discovered hosts |
+| **OpenAI Proxy** | `POST /v1/chat/completions` | Cognitive-interleaved or pass-through chat completions (SSE + non-streaming + tools) |
+| **OpenAI Proxy** | `POST /v1/completions`, `/v1/embeddings` | Transparent upstream pass-through |
+| **Control & SSE** | `GET /api/status`, `GET /api/events` | Runtime status snapshot & live SSE cognitive event stream |
+| **Control & Config** | `POST /api/rescan`, `/api/toggle`, `/api/brains`, `/api/preset`, `PUT /api/settings` | Zero-CLI live discovery, brain mounting, presets, and live port/host rebinding |
+
+---
+
+## Repository Layout & Tests
+
+All production source code lives strictly in `src/` (zero `#[cfg(test)]` blocks). All test suites live in `dev/tests/` via `autotests = false`:
 
 ```text
 callosa/
-├── Cargo.toml              # autotests = false -> wired to dev/tests/*
-├── assets/
-│   └── logo.png            # App icon & favicon
-├── src/                    # PRODUCTION SOURCE CODE ONLY
-│   ├── lib.rs
-│   ├── main.rs
-│   ├── config.rs
-│   ├── discovery.rs
-│   ├── locira.rs
-│   ├── state.rs
-│   ├── proxy.rs
-│   ├── api.rs
-│   ├── cognitive/
-│   ├── ui/                 # Classic UI (/)
-│   └── ui-studio/          # Callosa Studio (/studio)
-└── dev/                    # ALL TESTS & DEV ARTIFACTS
+├── Cargo.toml                  # Crate & binary manifest (`callosa` v2.0.0)
+├── assets/                     # Logo & UI screenshots
+├── src/                        # PRODUCTION CODE ONLY
+│   ├── lib.rs / main.rs        # CLI entrypoint & restartable Axum bind loop
+│   ├── config.rs               # Validated settings, presets, atomic persistence & v1->v2 migration
+│   ├── discovery.rs            # Localhost + LAN /24 + ARP scanner & model registry
+│   ├── locira.rs               # Pure HTTP Locira client (/v1/brains, recall, viewer, telemetry)
+│   ├── state.rs                # Shared AppState & activity broadcast bus
+│   ├── proxy.rs                # Stream-interleaved cognitive & pass-through OpenAI proxy
+│   ├── api.rs                  # Axum router (UI assets, Control API, OpenAI Proxy API)
+│   ├── cognitive/              # Monitor, depth-tracking XML stripper, gate, verbs, prompts
+│   ├── ui/                     # Classic UI (/)
+│   └── ui-studio/              # Callosa Studio (/studio)
+└── dev/                        # AUTOMATED TEST SUITES
     └── tests/
-        ├── adversarial_tests.rs
         ├── cognitive_tests.rs
         ├── discovery_tests.rs
-        └── proxy_tests.rs
+        ├── proxy_tests.rs
+        └── adversarial_tests.rs
 ```
 
-Run the full test suite:
+Run all tests (`24` automated unit, proxy, discovery, and adversarial tests):
 
 ```bash
 cargo test
 ```
+
+> **Callosa v1.0 Archive:** The original Python runtime (`v1.0`) is preserved on branch [`v1`](https://github.com/localstack-ai/callosa/tree/v1) and tag [`v1.0`](https://github.com/localstack-ai/callosa/releases/tag/v1.0).
