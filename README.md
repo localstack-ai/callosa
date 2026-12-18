@@ -1,4 +1,8 @@
 <p align="center">
+  <strong>THE FRONTIER OF AI REASONING &amp; MEMORY</strong>
+</p>
+
+<p align="center">
   <img src="assets/logo.png" alt="Callosa Logo" width="112" />
 </p>
 
@@ -15,6 +19,7 @@
   <img src="https://img.shields.io/badge/Setup-Zero--CLI_Auto--Discovery-5e5ce6?style=flat-square" alt="Zero-CLI Auto-Discovery" />
   <img src="https://img.shields.io/badge/Memory-Locira_Companion-38bdf8?style=flat-square" alt="Locira Companion" />
   <img src="https://img.shields.io/badge/Release-v2.0.0-7a78ff?style=flat-square" alt="Release v2.0.0" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-f59e0b?style=flat-square" alt="License: PolyForm Noncommercial 1.0.0" /></a>
 </p>
 
 ---
@@ -100,6 +105,36 @@ flowchart LR
 
 ---
 
+## Tested Reference Stack & Compatible Engines
+
+### Verified Reference Stack
+
+- **Model:** `Qwen4-35B-A3B`
+- **Inference Container:** **Radiance** (`stilldeadcode/radiance`)
+- **Agent:** **Hermes Agent** *(more tested agents & benchmarks coming soon)*
+- **Memory Backend:** **Locira** (multi-brain HTTP runtime)
+
+### Supported Inference Engines
+
+| Engine / Runtime | Default Port(s) | Discovery | Callosa v2.0 Compatibility & Notes |
+| :--- | :--- | :--- | :--- |
+| **Radiance** *(container)* | `8000` / `9000` | Auto on `:8000` *(add `:9000` in Settings)* | **Tested & Verified** (`Qwen4-35B-A3B` + Hermes Agent); OpenAI `/v1/chat/completions`, raw reasoning streams, `auto` continuation |
+| **vLLM** | `8000` | Auto-discovered | **Compatible** — OpenAI API, `reasoning_content`, PagedAttention KV prefix caching |
+| **SGLang** | `30000` / `8000` | Auto on `:8000` *(add `:30000` in Settings)* | **Compatible** — RadixAttention prefix caching + `reasoning_content` streaming |
+| **llama.cpp (`llama-server`) / `ik_llama.cpp`** | `8080` | Auto-discovered | **Compatible** — Native `cache_prompt: true` + `reasoning_content` / `<think>` streams |
+| **Ollama** | `11434` | Auto-discovered (`/api/tags` + `/v1/models`) | **Compatible** — OpenAI proxy endpoint; automatically uses `bounded` fallback if assistant prefix is unsupported |
+| **LM Studio** | `1234` | Auto-discovered | **Compatible** — Local OpenAI server with `reasoning_content` + `auto` continuation fallback |
+| **Apple Silicon (`oMLX` / `mlx-lm`)** | `8000` / `8080` | Auto-discovered | **Compatible** — OpenAI endpoint on unified memory (`oMLX` adds multi-request KV prefix caching) |
+| **TabbyAPI (ExLlamaV2/V3) & KoboldCpp** | `5000` / `5001` | Auto-discovered | **Compatible** — OpenAI `/v1/chat/completions` streaming with `auto` fallback |
+| **TensorRT-LLM & KTransformers** | `8000` / custom | Auto on `:8000` or Manual URL | **Compatible** — High-throughput NVIDIA & hybrid MoE serving via OpenAI-compatible endpoints |
+| **Routers & Cloud APIs** *(llama-swap, LiteLLM, OpenRouter, etc.)* | Custom / HTTPS | Manual URL + API Key in Settings | **Compatible** — Works via `bounded` continuation (or transparent pass-through when CoT is hidden/opaque) |
+
+**How compatibility works:** Any server speaking OpenAI `/v1/chat/completions` (SSE or non-streaming) works with Callosa. Full mid-thought splicing requires visible reasoning tokens (`delta.reasoning_content`, `delta.reasoning`, or `<think>...</think>`); `continuation_mode: "auto"` tries KV-preserved prefix continuation first and falls back transparently to `bounded` continuation if an engine doesn't accept assistant prefixes.
+
+**Compatible Agents:** Verified with **Hermes Agent** — also works with **OpenCode**, **Cursor**, **Cline / Roo Code**, **Aider**, and any OpenAI-compatible client pointed at `http://127.0.0.1:8790/v1`, with more native agent integrations coming soon.
+
+---
+
 ## Quick Start
 
 ### 1. Build & Run
@@ -142,7 +177,7 @@ curl http://127.0.0.1:8790/v1/chat/completions \
 ```yaml
 model:
   provider: custom
-  default: Qwen3-32B-Instruct
+  default: Qwen4-35B-A3B
   base_url: http://127.0.0.1:8790/v1
   api_key: callosa
 ```
@@ -214,3 +249,14 @@ cargo test
 ```
 
 > **Callosa v1.0 Archive:** The original Python runtime (`v1.0`) is preserved on branch [`v1`](https://github.com/localstack-ai/callosa/tree/v1) and tag [`v1.0`](https://github.com/localstack-ai/callosa/releases/tag/v1.0).
+
+---
+
+## License
+
+> Required Notice: Copyright 2026 Kurt Laughton (https://github.com/localstack-ai/callosa)
+
+Callosa is dual-licensed:
+
+- **Noncommercial & Hobbyist Use (Free):** Licensed under the [**PolyForm Noncommercial License 1.0.0**](./LICENSE) (`PolyForm-Noncommercial-1.0.0`). Personal projects, hobbyist use, research, education, and noncommercial organizations may use, modify, and distribute Callosa free of charge under those terms (preserving the `Required Notice:` in [`NOTICE`](./NOTICE)).
+- **Commercial Use:** Any commercial use requires a separate commercial license from **Kurt Laughton**. For commercial licensing inquiries, contact **kurt@apex-outpost.com**.

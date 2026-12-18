@@ -3,6 +3,7 @@ name = "callosa"
 version = "2.0.0"
 edition = "2021"
 description = "Clean-room, zero-CLI, auto-discovering Locira companion OpenAI proxy and studio"
+license = "PolyForm-Noncommercial-1.0.0"
 autotests = false
 
 [lib]
