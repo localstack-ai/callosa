@@ -1,0 +1,364 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ServerConfig {
+    pub host: String,
+    pub port: u16,
+    pub auto_open_browser: bool,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            host: "0.0.0.0".to_string(),
+            port: 8790,
+            auto_open_browser: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetworkConfig {
+    pub enable_lan_scan: bool,
+    pub scan_ports: Vec<u16>,
+    pub locira_port: u16,
+    pub scan_timeout_ms: u64,
+    pub manual_llm_urls: Vec<String>,
+    pub locira_url_override: String,
+    pub upstream_api_key: String,
+}
+
+impl Default for NetworkConfig {
+    fn default() -> Self {
+        Self {
+            enable_lan_scan: true,
+            scan_ports: vec![8000, 8080, 11434, 1234, 5000, 5001, 8081, 3000],
+            locira_port: 8777,
+            scan_timeout_ms: 250,
+            manual_llm_urls: Vec::new(),
+            locira_url_override: String::new(),
+            upstream_api_key: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CognitiveConfig {
+    pub enabled: bool,
+    pub enable_subconscious: bool,
+    pub enable_conscious_verbs: bool,
+    pub hide_injected_xml_downstream: bool,
+    pub continuation_mode: String, // "auto" | "prefix" | "bounded"
+    pub cache_prompt: bool,
+    pub enable_locira_telemetry: bool,
+    pub subconscious_top_k: usize,
+}
+
+impl Default for CognitiveConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            enable_subconscious: true,
+            enable_conscious_verbs: true,
+            hide_injected_xml_downstream: false,
+            continuation_mode: "auto".to_string(),
+            cache_prompt: true,
+            enable_locira_telemetry: true,
+            subconscious_top_k: 6,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MonitorConfig {
+    pub min_clause_tokens: usize,
+    pub max_window_tokens: usize,
+    pub max_entity_anchors: usize,
+}
+
+impl Default for MonitorConfig {
+    fn default() -> Self {
+        Self {
+            min_clause_tokens: 12,
+            max_window_tokens: 32,
+            max_entity_anchors: 4,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GateConfig {
+    pub threshold_scale: f64,
+    pub cooldown_tokens: usize,
+    pub max_subconscious_interrupts: usize,
+    pub max_conscious_calls: usize,
+    pub whisper_max_tokens: usize,
+    pub mem_max_tokens: usize,
+    pub conflict_boost: f64,
+    pub title_overlap_threshold: f64,
+    pub region_priority: BTreeMap<String, f64>,
+    pub thresholds: BTreeMap<String, f64>,
+}
+
+impl Default for GateConfig {
+    fn default() -> Self {
+        let mut region_priority = BTreeMap::new();
+        region_priority.insert("amygdala".to_string(), 1.60);
+        region_priority.insert("pfc".to_string(), 1.40);
+        region_priority.insert("basal_ganglia".to_string(), 1.25);
+        region_priority.insert("neocortex".to_string(), 1.00);
+        region_priority.insert("temporal".to_string(), 0.90);
+        region_priority.insert("occipital".to_string(), 0.85);
+        region_priority.insert("hippocampus".to_string(), 0.75);
+
+        let mut thresholds = BTreeMap::new();
+        thresholds.insert("tau_amyg".to_string(), 0.68);
+        thresholds.insert("tau_conflict".to_string(), 0.74);
+        thresholds.insert("tau_pfc".to_string(), 0.76);
+        thresholds.insert("tau_play".to_string(), 0.78);
+        thresholds.insert("tau_neocortex".to_string(), 0.80);
+        thresholds.insert("tau_bridge".to_string(), 0.82);
+        thresholds.insert("tau_hipp".to_string(), 0.88);
+
+        Self {
+            threshold_scale: 1.0,
+            cooldown_tokens: 48,
+            max_subconscious_interrupts: 4,
+            max_conscious_calls: 8,
+            whisper_max_tokens: 260,
+            mem_max_tokens: 400,
+            conflict_boost: 1.25,
+            title_overlap_threshold: 0.45,
+            region_priority,
+            thresholds,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct SelectionConfig {
+    pub default_model: Option<String>,
+    pub mounted_brains: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppConfig {
+    pub server: ServerConfig,
+    pub network: NetworkConfig,
+    pub cognitive: CognitiveConfig,
+    pub monitor: MonitorConfig,
+    pub gate: GateConfig,
+    pub selection: SelectionConfig,
+}
+
+impl AppConfig {
+    pub fn default_state_path() -> PathBuf {
+        let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".config"));
+        base.join("callosa").join("state.json")
+    }
+
+    pub fn legacy_state_path() -> PathBuf {
+        let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".config"));
+        base.join("callosa-next").join("state.json")
+    }
+
+    pub fn load_or_default(path: &Path) -> Self {
+        let legacy = if path == Self::default_state_path() {
+            Some(Self::legacy_state_path())
+        } else {
+            None
+        };
+        Self::load_or_migrate(path, legacy.as_deref())
+    }
+
+    pub fn load_or_migrate(path: &Path, legacy_path: Option<&Path>) -> Self {
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&raw) {
+                cfg.normalize();
+                return cfg;
+            }
+        } else if let Some(old) = legacy_path {
+            if let Ok(raw) = fs::read_to_string(old) {
+                if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&raw) {
+                    cfg.normalize();
+                    let _ = cfg.save_atomic(path);
+                    return cfg;
+                }
+            }
+        }
+        Self::default()
+    }
+
+    pub fn save_atomic(&self, path: &Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create config dir {}: {e}", parent.display()))?;
+        }
+        let body = serde_json::to_string_pretty(self)
+            .map_err(|e| format!("Failed to serialize config: {e}"))?;
+        let tmp_path =
+            path.with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4().simple()));
+        let mut file = fs::File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create temp config {}: {e}", tmp_path.display()))?;
+        if let Err(e) = file.write_all(body.as_bytes()) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Failed to write temp config: {e}"));
+        }
+        if let Err(e) = file.sync_all() {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Failed to flush temp config: {e}"));
+        }
+        drop(file);
+        if let Err(e) = fs::rename(&tmp_path, path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Failed to replace config {}: {e}", path.display()));
+        }
+        Ok(())
+    }
+
+    pub fn normalize(&mut self) {
+        self.server.host = self.server.host.trim().to_string();
+        if self.server.host.is_empty() {
+            self.server.host = "0.0.0.0".to_string();
+        }
+        let mut dedup_ports = Vec::new();
+        for &p in &self.network.scan_ports {
+            if p > 0 && !dedup_ports.contains(&p) {
+                dedup_ports.push(p);
+                if dedup_ports.len() >= 64 {
+                    break;
+                }
+            }
+        }
+        self.network.scan_ports = if dedup_ports.is_empty() {
+            NetworkConfig::default().scan_ports
+        } else {
+            dedup_ports
+        };
+
+        let mut dedup_urls = Vec::new();
+        for u in &self.network.manual_llm_urls {
+            let t = u.trim();
+            if !t.is_empty() && !dedup_urls.iter().any(|x| x == t) {
+                dedup_urls.push(t.to_string());
+                if dedup_urls.len() >= 32 {
+                    break;
+                }
+            }
+        }
+        self.network.manual_llm_urls = dedup_urls;
+
+        let mut dedup_brains = Vec::new();
+        for b in &self.selection.mounted_brains {
+            let t = b.trim();
+            if !t.is_empty() && !dedup_brains.iter().any(|x| x == t) {
+                dedup_brains.push(t.to_string());
+            }
+        }
+        self.selection.mounted_brains = dedup_brains;
+
+        self.network.scan_timeout_ms = self.network.scan_timeout_ms.clamp(80, 5000);
+        if self.network.locira_port == 0 {
+            self.network.locira_port = 8777;
+        }
+        let cm = self.cognitive.continuation_mode.to_lowercase();
+        self.cognitive.continuation_mode = match cm.as_str() {
+            "prefix" | "bounded" | "auto" => cm,
+            _ => "auto".to_string(),
+        };
+        self.cognitive.subconscious_top_k = self.cognitive.subconscious_top_k.clamp(1, 24);
+        self.monitor.min_clause_tokens = self.monitor.min_clause_tokens.clamp(4, 120);
+        self.monitor.max_window_tokens = self
+            .monitor
+            .max_window_tokens
+            .max(self.monitor.min_clause_tokens)
+            .clamp(8, 256);
+        self.monitor.max_entity_anchors = self.monitor.max_entity_anchors.clamp(0, 12);
+
+        self.gate.threshold_scale = if self.gate.threshold_scale.is_finite() {
+            self.gate.threshold_scale.clamp(0.4, 2.0)
+        } else {
+            1.0
+        };
+        self.gate.cooldown_tokens = self.gate.cooldown_tokens.clamp(0, 2000);
+        self.gate.max_subconscious_interrupts = self.gate.max_subconscious_interrupts.clamp(0, 24);
+        self.gate.max_conscious_calls = self.gate.max_conscious_calls.clamp(0, 24);
+        self.gate.whisper_max_tokens = self.gate.whisper_max_tokens.clamp(40, 1000);
+        self.gate.mem_max_tokens = self.gate.mem_max_tokens.clamp(60, 1200);
+        self.gate.conflict_boost = if self.gate.conflict_boost.is_finite() {
+            self.gate.conflict_boost.clamp(1.0, 3.0)
+        } else {
+            1.25
+        };
+        self.gate.title_overlap_threshold = if self.gate.title_overlap_threshold.is_finite() {
+            self.gate.title_overlap_threshold.clamp(0.1, 1.0)
+        } else {
+            0.45
+        };
+        for val in self.gate.thresholds.values_mut() {
+            *val = if val.is_finite() {
+                val.clamp(0.05, 2.0)
+            } else {
+                0.80
+            };
+        }
+        for val in self.gate.region_priority.values_mut() {
+            *val = if val.is_finite() {
+                val.clamp(0.0, 5.0)
+            } else {
+                1.0
+            };
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.server.port == 0 {
+            return Err("Proxy port must be between 1 and 65535".to_string());
+        }
+        if self.server.host.trim().is_empty() {
+            return Err("Bind host cannot be empty".to_string());
+        }
+        Ok(())
+    }
+
+    pub fn apply_preset(&mut self, preset: &str) -> Result<(), String> {
+        match preset.to_lowercase().as_str() {
+            "quiet" => {
+                self.gate.threshold_scale = 1.18;
+                self.gate.cooldown_tokens = 120;
+                self.gate.max_subconscious_interrupts = 2;
+                self.monitor.min_clause_tokens = 18;
+                self.monitor.max_window_tokens = 44;
+            }
+            "balanced" => {
+                let def = Self::default();
+                self.gate.threshold_scale = def.gate.threshold_scale;
+                self.gate.cooldown_tokens = def.gate.cooldown_tokens;
+                self.gate.max_subconscious_interrupts = def.gate.max_subconscious_interrupts;
+                self.monitor.min_clause_tokens = def.monitor.min_clause_tokens;
+                self.monitor.max_window_tokens = def.monitor.max_window_tokens;
+            }
+            "active" => {
+                self.gate.threshold_scale = 0.88;
+                self.gate.cooldown_tokens = 36;
+                self.gate.max_subconscious_interrupts = 5;
+                self.monitor.min_clause_tokens = 12;
+                self.monitor.max_window_tokens = 36;
+            }
+            other => return Err(format!("Unknown preset: {other}")),
+        }
+        self.normalize();
+        Ok(())
+    }
+}

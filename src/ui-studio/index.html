@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Callosa Studio — v2.0</title>
+<link rel="icon" type="image/png" href="/logo.png" />
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('callosa-studio-theme');
+      var t = (saved === 'dark' || saved === 'light')
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+    } catch (_) {}
+  })();
+</script>
+<link rel="stylesheet" href="/studio/styles.css" />
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="/logo.png" alt="Callosa logo" class="brand-logo" />
+      <div class="brand-text">
+        <span class="brand-name">Callosa</span>
+        <span class="brand-sub">Studio v2.0</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="mainNav" aria-label="Views">
+      <button class="nav-item active" data-view="studio">
+        <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/></svg>
+        <span>Overview</span>
+      </button>
+      <button class="nav-item" data-view="models">
+        <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><path d="M10 2.5 17 6.2v7.6L10 17.5 3 13.8V6.2Z"/><path d="M3 6.2 10 9.9l7-3.7M10 9.9v7.6"/></svg>
+        <span>Models</span>
+      </button>
+      <button class="nav-item" data-view="memory">
+        <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><circle cx="10" cy="10" r="3.4"/><path d="M10 2.8v3.8M10 13.4v3.8M2.8 10h3.8M13.4 10h3.8"/></svg>
+        <span>Memory</span>
+      </button>
+      <button class="nav-item" data-view="activity">
+        <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><path d="M2.5 10h3l2-5.5 3.5 11 2.5-7 1.5 1.5h2.5"/></svg>
+        <span>Activity</span>
+        <span class="nav-badge hidden" id="navActivityBadge">0</span>
+      </button>
+      <button class="nav-item" data-view="settings">
+        <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/><circle cx="7.5" cy="5.5" r="1.7"/><circle cx="12.5" cy="10" r="1.7"/><circle cx="8.5" cy="14.5" r="1.7"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="cog-card"
+           data-tip-title="Cognitive Memory"
+           data-tip-what="Master switch for the cognitive loop. When on, Callosa injects the cognitive layer, runs the subconscious gate and conscious brain verbs against Locira."
+           data-tip-effect="Off switches the proxy to transparent pass-through: requests forward to the upstream LLM unmodified.">
+        <div class="cog-card-head">
+          <span class="cog-card-title">Cognitive Memory</span>
+          <label class="ios-switch">
+            <input type="checkbox" id="cogSwitch" aria-label="Toggle cognitive memory" />
+            <span class="ios-track"></span>
+          </label>
+        </div>
+        <div class="cog-state" id="cogStateText">Pass-through</div>
+      </div>
+      <a class="classic-link" href="/">Classic UI ↗</a>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-titles">
+        <h1 id="viewTitle">Overview</h1>
+        <p id="viewSub">Your cognitive studio at a glance.</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="chip" id="llmChip"
+              data-tip-title="LLM network"
+              data-tip-what="OpenAI-compatible inference servers discovered on this machine and your LAN."
+              data-tip-effect="Requests for any listed model are routed to the server hosting it.">
+          <span class="chip-dot" id="llmDot"></span><span id="llmText">LLM: scanning…</span>
+        </span>
+        <span class="chip" id="lociraChip"
+              data-tip-title="Locira"
+              data-tip-what="Cognitive memory server backing intuitions, brain verbs and telemetry."
+              data-tip-effect="When offline the proxy runs in pass-through mode and the Memory view prompts you to start it.">
+          <span class="chip-dot" id="lociraDot"></span><span id="lociraText">Locira: —</span>
+        </span>
+        <span class="chip" id="sseChip"
+              data-tip-title="Live event stream"
+              data-tip-what="Server-Sent Events connection carrying proxy activity into this page."
+              data-tip-effect="Drops reconnect automatically in the browser; this chip shows the last known state.">
+          <span class="chip-dot" id="sseDot"></span><span id="sseText">Live: —</span>
+        </span>
+        <button class="btn btn-sm theme-toggle" id="themeToggleBtn" type="button"
+                aria-label="Toggle dark mode" aria-pressed="false"
+                data-tip-title="Appearance Theme"
+                data-tip-what="Switches Callosa Studio between Light and Dark mode."
+                data-tip-effect="Saved in your browser (localStorage) and applied immediately with no page reload.">
+          <span id="themeToggleIcon" aria-hidden="true">☾</span>
+          <span id="themeToggleLabel">Dark</span>
+        </button>
+        <button class="btn btn-accent" id="rescanBtn"
+                data-tip-title="Rescan network"
+                data-tip-what="Sweeps 127.0.0.1 plus ARP neighbors and LAN /24 subnets for LLM servers and Locira."
+                data-tip-effect="Refreshes the model registry, re-resolves the default model and mounted brains.">↻ Rescan</button>
+      </div>
+    </header>
+
+    <!-- ============ VIEW: OVERVIEW ============ -->
+    <section class="view active" id="view-studio">
+      <div class="hero">
+        <div class="hero-head">
+          <div class="hero-head-text">
+            <div class="hero-kicker">Point your agent here</div>
+            <div class="hero-url mono" id="heroLocalUrl">http://127.0.0.1:8790/v1</div>
+          </div>
+          <button class="hero-copy" id="copyLocalBtn" data-copy-target="heroLocalUrl"
+                  data-tip-title="Copy base URL"
+                  data-tip-what="The OpenAI-compatible base URL agents should use for this proxy."
+                  data-tip-effect="Paste it into any OpenAI client as the base URL with API key callosa.">Copy</button>
+        </div>
+        <div class="hero-rows">
+          <div class="hero-row">
+            <span class="hero-row-label">LAN</span>
+            <span class="hero-row-value mono" id="heroLanUrl">—</span>
+            <button class="mini-copy" id="copyLanBtn" data-copy-target="heroLanUrl">Copy</button>
+          </div>
+          <div class="hero-row">
+            <span class="hero-row-label">Default model</span>
+            <span class="hero-row-value mono" id="heroModel">—</span>
+            <button class="mini-copy" id="copyModelBtn" data-copy-target="heroModel">Copy</button>
+          </div>
+          <div class="hero-row">
+            <span class="hero-row-label">API key</span>
+            <span class="hero-row-value mono" id="heroKeyVal">callosa</span>
+            <button class="mini-copy" id="copyKeyBtn" data-copy-target="heroKeyVal">Copy</button>
+          </div>
+        </div>
+        <div class="hero-stats">
+          <div class="stat"><span class="stat-num" id="statModels">0</span><span class="stat-label">models</span></div>
+          <div class="stat"><span class="stat-num" id="statHosts">0</span><span class="stat-label" id="statHostsLabel">hosts</span></div>
+          <div class="stat"><span class="stat-num" id="statBrains">0</span><span class="stat-label">brains</span></div>
+          <div class="stat"><span class="stat-num" id="statItems">0</span><span class="stat-label">memory items</span></div>
+          <div class="stat"><span class="stat-num" id="statScan">—</span><span class="stat-label">last scan</span></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Connection</h2>
+            <p>End-to-end test: proxy → resolved upstream LLM, with latency and a live reply preview.</p>
+          </div>
+          <button class="btn btn-accent" id="testConnBtn">Test connection</button>
+          <div class="test-result hidden" id="testResult"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Agent snippets</h2>
+            <p>Ready-made config for Hermes, OpenCode, Cursor and any OpenAI-compatible client.</p>
+          </div>
+          <div class="segmented" id="snippetSeg" role="tablist" aria-label="Snippet flavor">
+            <button class="active" data-snippet="openai">OpenAI</button>
+            <button data-snippet="hermes">Hermes</button>
+            <button data-snippet="opencode">OpenCode</button>
+            <button data-snippet="cursor">Cursor</button>
+          </div>
+          <pre class="snippet mono" id="snippetCode"></pre>
+          <button class="btn" id="copySnippetBtn">Copy snippet</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head row-between">
+          <div>
+            <h2>Live activity</h2>
+            <p>Latest events from the cognitive proxy bus.</p>
+          </div>
+          <button class="btn btn-sm" id="viewAllActivityBtn">View all</button>
+        </div>
+        <div class="mini-feed" id="miniFeed"></div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: MODELS ============ -->
+    <section class="view" id="view-models">
+      <div class="card">
+        <div class="card-head">
+          <h2>Models on your network</h2>
+          <p id="modelsSummary">Scanning…</p>
+        </div>
+        <div id="serversContainer" class="server-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: MEMORY ============ -->
+    <section class="view" id="view-memory">
+      <div class="card" id="lociraCard">
+        <div class="card-head row-between">
+          <div>
+            <h2>Locira</h2>
+            <p id="lociraMetaText">Checking…</p>
+          </div>
+          <a class="btn btn-sm hidden" id="lociraOpenLink" href="#" target="_blank" rel="noopener">Open Locira UI ↗</a>
+        </div>
+        <div class="locira-url mono" id="lociraUrlText"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Brains</h2>
+          <p id="brainsSummary">—</p>
+        </div>
+        <div id="brainsContainer" class="brain-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: ACTIVITY ============ -->
+    <section class="view" id="view-activity">
+      <div class="card">
+        <div class="card-head row-between">
+          <div>
+            <h2>Activity</h2>
+            <p id="activityCount">0 events</p>
+          </div>
+          <button class="btn btn-sm" id="clearFeedBtn"
+                  data-tip-title="Clear feed"
+                  data-tip-what="Empties the activity list shown in this page."
+                  data-tip-effect="The server keeps its own 150-event log; reloading or rescanning refills the view.">Clear</button>
+        </div>
+        <div class="filter-row" id="activityFilters" role="tablist" aria-label="Activity filters">
+          <button class="filter-chip active" data-filter="all">All</button>
+          <button class="filter-chip" data-filter="intuition">Intuitions</button>
+          <button class="filter-chip" data-filter="verb">Verbs</button>
+          <button class="filter-chip" data-filter="scan">Scans</button>
+          <button class="filter-chip" data-filter="request">Requests</button>
+          <button class="filter-chip" data-filter="config">Config</button>
+          <button class="filter-chip" data-filter="error">Errors</button>
+        </div>
+        <div class="feed" id="activityFeed"></div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: SETTINGS ============ -->
+    <section class="view" id="view-settings">
+      <div class="card">
+        <div class="card-head">
+          <h2>Presets</h2>
+          <p>One-tap tuning for the cognitive gate and monitor. Save &amp; Apply persists them.</p>
+        </div>
+        <div class="preset-cards">
+          <button class="preset-card" data-preset="quiet"
+                  data-tip-title="Quiet preset"
+                  data-tip-what="Fewer, stronger interruptions: higher threshold scale, longer cooldown, smaller windows."
+                  data-tip-effect="Best when the model already knows its domain and you want memory to stay out of the way.">
+            <span class="preset-name">Quiet</span>
+            <span class="preset-desc">Memory speaks only when it really matters.</span>
+          </button>
+          <button class="preset-card" data-preset="balanced"
+                  data-tip-title="Balanced preset"
+                  data-tip-what="The shipped defaults for threshold scale, cooldown, interrupts and clause windows."
+                  data-tip-effect="The everyday setting — good recall without noise.">
+            <span class="preset-name">Balanced</span>
+            <span class="preset-desc">Shipped defaults. The everyday setting.</span>
+          </button>
+          <button class="preset-card" data-preset="active"
+                  data-tip-title="Active preset"
+                  data-tip-what="More interrupts, shorter cooldown, tighter clauses — memory surfaces aggressively."
+                  data-tip-effect="Best for new sessions where the agent knows nothing about your world yet.">
+            <span class="preset-name">Active</span>
+            <span class="preset-desc">Memory surfaces aggressively, early and often.</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>Server</h2><p>Bind address and browser behavior. Port changes live-rebind without a restart.</p></div>
+          <div class="field-row">
+            <span class="field-label">Bind host</span>
+            <select id="setHost" class="field-control">
+              <option value="0.0.0.0">0.0.0.0 (all interfaces)</option>
+              <option value="127.0.0.1">127.0.0.1 (localhost only)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Proxy port</span>
+            <input type="number" id="setPort" class="field-control num" min="1" max="65535" step="1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Auto-open browser on start</span>
+            <label class="ios-switch"><input type="checkbox" id="setAutoOpen" /><span class="ios-track"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Network sweep</h2><p>What the Rescan sweep covers and how Locira is found.</p></div>
+          <div class="field-row">
+            <span class="field-label">Scan LAN /24 subnets</span>
+            <label class="ios-switch"><input type="checkbox" id="setLanScan" /><span class="ios-track"></span></label>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Locira port</span>
+            <input type="number" id="setLociraPort" class="field-control num" min="1" max="65535" step="1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Scan timeout (ms)</span>
+            <input type="number" id="setScanTimeout" class="field-control num" min="80" max="5000" step="10" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Scan ports <span class="field-hint">comma-separated</span></span>
+            <input type="text" id="setScanPorts" class="field-control mono" placeholder="8000, 8080, 11434" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Manual LLM URLs <span class="field-hint">comma-separated</span></span>
+            <input type="text" id="setManualUrls" class="field-control mono" placeholder="http://198.51.100.10:8000/v1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Locira URL override</span>
+            <input type="text" id="setLociraOverride" class="field-control mono" placeholder="http://127.0.0.1:8777" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Upstream API key</span>
+            <input type="text" id="setApiKey" class="field-control mono" placeholder="optional" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Cognitive loop</h2><p>What the cognitive layer does to each proxied turn.</p></div>
+        <div class="field-row">
+          <span class="field-label">Cognitive memory enabled</span>
+          <label class="ios-switch"><input type="checkbox" id="setCogEnabled" /><span class="ios-track"></span></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Subconscious &lt;intuition&gt; flashes</span>
+          <label class="ios-switch"><input type="checkbox" id="setSubconscious" /><span class="ios-track"></span></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Conscious &lt;brain/&gt; verbs</span>
+          <label class="ios-switch"><input type="checkbox" id="setConsciousVerbs" /><span class="ios-track"></span></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Hide injected XML downstream</span>
+          <label class="ios-switch"><input type="checkbox" id="setHideXml" /><span class="ios-track"></span></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Prompt caching</span>
+          <label class="ios-switch"><input type="checkbox" id="setCachePrompt" /><span class="ios-track"></span></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Locira 3D telemetry</span>
+          <label class="ios-switch"><input type="checkbox" id="setTelemetry" /><span class="ios-track"></span></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Continuation mode</span>
+          <div class="segmented" id="contSeg" role="tablist" aria-label="Continuation mode">
+            <button data-mode="auto">Auto</button>
+            <button data-mode="prefix">Prefix</button>
+            <button data-mode="bounded">Bounded</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Subconscious top-k</span>
+          <input type="number" id="setTopK" class="field-control num" min="1" max="24" step="1" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>Gate</h2><p>The Metacognitive Interrupt Gate decides what fires mid-thought.</p></div>
+          <div class="field-row">
+            <span class="field-label">Threshold sensitivity <span class="field-hint mono" id="thresholdScaleVal">1.00×</span></span>
+            <input type="range" id="setThresholdScale" min="0.4" max="2" step="0.01" class="field-range" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Cooldown tokens</span>
+            <input type="number" id="setCooldown" class="field-control num" min="0" max="2000" step="1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Max subconscious interrupts</span>
+            <input type="number" id="setMaxInterrupts" class="field-control num" min="0" max="24" step="1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Max conscious verbs</span>
+            <input type="number" id="setMaxVerbs" class="field-control num" min="0" max="24" step="1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Whisper max tokens</span>
+            <input type="number" id="setWhisperTokens" class="field-control num" min="40" max="1000" step="10" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Mem max tokens</span>
+            <input type="number" id="setMemTokens" class="field-control num" min="60" max="1200" step="10" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Conflict boost</span>
+            <input type="number" id="setConflictBoost" class="field-control num" min="1" max="3" step="0.01" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Title overlap dedup</span>
+            <input type="number" id="setOverlap" class="field-control num" min="0.1" max="1" step="0.01" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Monitor</h2><p>How the thought stream is chunked and grounded before recall.</p></div>
+          <div class="field-row">
+            <span class="field-label">Min clause tokens</span>
+            <input type="number" id="setMinClause" class="field-control num" min="4" max="120" step="1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Max window tokens</span>
+            <input type="number" id="setMaxWindow" class="field-control num" min="8" max="256" step="1" />
+          </div>
+          <div class="field-row">
+            <span class="field-label">Max entity anchors</span>
+            <input type="number" id="setAnchors" class="field-control num" min="0" max="12" step="1" />
+          </div>
+
+          <div class="kv-block">
+            <div class="kv-block-title">Region priorities</div>
+            <div class="kv-grid" id="regionPriorityGrid"></div>
+          </div>
+          <div class="kv-block">
+            <div class="kv-block-title">Region thresholds</div>
+            <div class="kv-grid" id="regionThresholdGrid"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button class="btn btn-accent btn-lg" id="saveSettingsBtn">Save &amp; Apply</button>
+        <button class="btn btn-ghost" id="resetSettingsBtn"
+                data-tip-title="Reset to defaults"
+                data-tip-what="Restores every shipped default while keeping your current default model and mounted brains."
+                data-tip-effect="Applies immediately; the page redirects itself if the bind host or port changed.">Reset to defaults</button>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>Callosa Studio v2.0 — served at <code>/studio</code>. Classic UI lives at <a href="/">/</a>.</span>
+    </footer>
+  </main>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<div class="rich-tooltip" id="richTooltip" aria-hidden="true"></div>
+
+<script src="/studio/app.js"></script>
+</body>
+</html>

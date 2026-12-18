@@ -1,0 +1,48 @@
+[package]
+name = "callosa"
+version = "2.0.0"
+edition = "2021"
+description = "Clean-room, zero-CLI, auto-discovering Locira companion OpenAI proxy and studio"
+autotests = false
+
+[lib]
+name = "callosa"
+path = "src/lib.rs"
+
+[[bin]]
+name = "callosa"
+path = "src/main.rs"
+
+[[test]]
+name = "cognitive_tests"
+path = "dev/tests/cognitive_tests.rs"
+
+[[test]]
+name = "discovery_tests"
+path = "dev/tests/discovery_tests.rs"
+
+[[test]]
+name = "proxy_tests"
+path = "dev/tests/proxy_tests.rs"
+
+[[test]]
+name = "adversarial_tests"
+path = "dev/tests/adversarial_tests.rs"
+
+[dependencies]
+axum = { version = "0.7", features = ["json"] }
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+futures = "0.3"
+local-ip-address = "0.6"
+open = "5"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http = { version = "0.6", features = ["cors"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }

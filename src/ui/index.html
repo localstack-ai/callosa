@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Callosa v2.0 — Auto-Discovering Locira Proxy</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" data-tip-title="Callosa v2.0" data-tip-what="Zero-CLI OpenAI-compatible proxy that sits between your AI agent, local/LAN LLMs, and Locira memory." data-tip-effect="Runs continuously in the background and streams cognitive insights without altering agent tools or persona.">
+          <img src="/logo.png" alt="Callosa Logo" class="brand-logo" />
+          <div class="brand-text">
+            <span class="brand-name">Callosa</span>
+            <span class="brand-sub">v2.0 · Locira Companion</span>
+          </div>
+        </div>
+
+        <div class="status-group">
+          <div class="status-pill" id="llmPill" data-tip-title="LLM Network Discovery" data-tip-what="Shows how many models and inference hosts (vLLM, llama-server, Ollama, LM Studio) were found on localhost and your LAN." data-tip-effect="If 0 models are shown, agent requests fail with 503 until an inference server starts and you click Rescan.">
+            <span class="dot" id="llmDot"></span>
+            <span id="llmStatusText">LLM: scanning…</span>
+          </div>
+          <div class="status-pill" id="lociraPill" data-tip-title="Locira Memory Server" data-tip-what="Shows whether the companion Locira HTTP memory server is reachable and how many brains are available." data-tip-effect="When offline, Callosa automatically falls back to transparent pass-through mode so your agents never break.">
+            <span class="dot" id="lociraDot"></span>
+            <span id="lociraStatusText">Locira: checking…</span>
+          </div>
+          <a class="btn btn-ghost btn-xs hidden" id="lociraUiLink" href="#" target="_blank" rel="noopener" data-tip-title="Open Locira 3D Brain UI" data-tip-what="Opens the running Locira web dashboard in a new browser tab." data-tip-effect="Lets you inspect stored memories, graph edges, and live telemetry pulses emitted by Callosa.">3D UI ↗</a>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="btn btn-sm" id="rescanBtn" data-tip-title="Rescan Localhost & LAN" data-tip-what="Sweeps 127.0.0.1, active /24 LAN subnets, ARP neighbors, and manual URLs for LLM servers and Locira." data-tip-effect="Refreshes the model routing table and Locira brain list immediately without restarting the proxy.">↻ Rescan</button>
+
+        <button class="toggle-pill" id="cognitiveToggleBtn" type="button" data-tip-title="Master Cognitive Memory Switch" data-tip-what="Controls whether Callosa injects Locira memory into agent reasoning streams or acts as a transparent proxy." data-tip-effect="On: monitors thoughts, fires <intuition> flashes, and handles <brain/> verbs. Pass-through: forwards requests untouched.">
+          <span class="toggle-dot"></span>
+          <span id="cognitiveToggleLabel">Cognitive: On</span>
+        </button>
+
+        <nav class="tab-switcher" role="tablist">
+          <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true" data-tip-title="Overview Dashboard" data-tip-what="Shows where to point your agent, discovered network models, mounted Locira brains, and live activity." data-tip-effect="Switch here to copy agent URLs, pick models/brains, or watch live cognitive events.">Overview</button>
+          <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false" data-tip-title="Settings & Tuning" data-tip-what="Full GUI control over server bind host/port, network scanner, cognitive behavior, and gate knobs." data-tip-effect="Lets you tune or rebind Callosa persistently without touching CLI flags or JSON files.">Settings</button>
+        </nav>
+
+        <a class="btn btn-sm btn-studio" id="studioUiBtn" href="/studio" data-tip-title="Open Callosa Studio" data-tip-what="Switches to the Callosa Studio dashboard served at /studio." data-tip-effect="Shares the exact same live proxy, settings, and activity stream — switch back to Classic UI anytime from the Studio sidebar.">✦ Callosa Studio</a>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="tab-panel active">
+        <!-- Hero: Point Your Agent Here -->
+        <article class="card hero-card">
+          <div class="card-head">
+            <div>
+              <h1 class="card-title">Point Your Agent Here</h1>
+              <p class="card-sub">
+                Any OpenAI-compatible agent pointing at this endpoint automatically gets your local/LAN models plus live Locira cognitive memory.
+              </p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn btn-primary btn-sm" id="testConnBtn" data-tip-title="Test End-to-End LLM Connection" data-tip-what="Sends a tiny test completion request directly to the active default upstream model and measures response latency." data-tip-effect="Confirms your selected local/LAN inference server is alive and accepting requests before pointing an agent at it.">⚡ Test Connection</button>
+            </div>
+          </div>
+
+          <div id="testResultBanner" class="test-banner hidden"></div>
+
+          <div class="endpoint-grid">
+            <div class="copy-field" data-tip-title="Local Agent Base URL" data-tip-what="OpenAI-compatible /v1 base URL for agents running on this same machine." data-tip-effect="Paste into your agent's Base URL setting; changes automatically if you change Proxy Port in Settings.">
+              <label>Local Base URL <span class="help-dot">?</span></label>
+              <div class="copy-row">
+                <code id="localUrlCode">http://127.0.0.1:8790/v1</code>
+                <button class="btn btn-xs copy-btn" data-copy-target="localUrlCode" data-tip-title="Copy Local URL" data-tip-what="Copies the localhost OpenAI /v1 base URL to your clipboard." data-tip-effect="Ready to paste into local agents like Hermes, OpenCode, or Cursor.">Copy</button>
+              </div>
+            </div>
+
+            <div class="copy-field" data-tip-title="LAN Agent Base URL" data-tip-what="Network-accessible /v1 base URL for agents running on other machines on your local network." data-tip-effect="Available when Bind Host is 0.0.0.0; disabled if you restrict Bind Host to 127.0.0.1 in Settings.">
+              <label>LAN Base URL <span class="help-dot">?</span></label>
+              <div class="copy-row">
+                <code id="lanUrlCode">—</code>
+                <button class="btn btn-xs copy-btn" data-copy-target="lanUrlCode" id="copyLanBtn" data-tip-title="Copy LAN URL" data-tip-what="Copies the LAN IP /v1 base URL to your clipboard." data-tip-effect="Use this when connecting an agent from a separate laptop, container, or workstation.">Copy</button>
+              </div>
+            </div>
+
+            <div class="copy-field" data-tip-title="Active Default Model" data-tip-what="The fallback model used whenever an agent requests 'local', 'default', 'auto', or an unknown model ID." data-tip-effect="Click any model pill below to switch this default; requests naming another discovered model still route to that model.">
+              <label>Active Default Model <span class="help-dot">?</span></label>
+              <div class="copy-row">
+                <code id="defaultModelCode">(none)</code>
+                <button class="btn btn-xs copy-btn" data-copy-target="defaultModelCode" data-tip-title="Copy Default Model ID" data-tip-what="Copies the currently active default model identifier." data-tip-effect="Paste into your agent's model field if it requires an explicit model name.">Copy</button>
+              </div>
+            </div>
+
+            <div class="copy-field" data-tip-title="Proxy API Key Placeholder" data-tip-what="OpenAI SDKs require a non-empty API key field; Callosa accepts any token locally." data-tip-effect="If your upstream cloud server needs a real key, configure Upstream API Key in Settings instead.">
+              <label>API Key <span class="help-dot">?</span></label>
+              <div class="copy-row">
+                <code id="apiKeyCode">callosa</code>
+                <button class="btn btn-xs copy-btn" data-copy-target="apiKeyCode" data-tip-title="Copy API Key" data-tip-what="Copies the placeholder 'callosa' API key." data-tip-effect="Satisfies client SDKs that reject blank API keys.">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="snippets-box">
+            <div class="snippets-head">
+              <div class="snippet-tabs" id="snippetTabs">
+                <button class="chip active" data-snippet="openai" data-tip-title="OpenAI / Generic Snippet" data-tip-what="Generates environment variables and a curl command using your live proxy URL and default model." data-tip-effect="Updates dynamically whenever you change port or default model.">OpenAI / Generic</button>
+                <button class="chip" data-snippet="hermes" data-tip-title="Hermes Config Snippet" data-tip-what="Generates the YAML model block for ~/.hermes/config.yaml." data-tip-effect="Routes Hermes reasoning and tool calls through Callosa while keeping SOUL.md intact.">Hermes</button>
+                <button class="chip" data-snippet="opencode" data-tip-title="OpenCode Config Snippet" data-tip-what="Generates a custom OpenAI-compatible provider block for opencode.json." data-tip-effect="Exposes your active model inside OpenCode through Callosa.">OpenCode</button>
+                <button class="chip" data-snippet="cursor" data-tip-title="Cursor / Cline Settings" data-tip-what="Displays the exact Base URL, API Key, and Model ID values for IDE extensions." data-tip-effect="Plug these three fields into Cursor, Cline, or Continue to attach Locira memory.">Cursor / Cline</button>
+              </div>
+              <button class="btn btn-xs" id="copySnippetBtn" data-tip-title="Copy Configuration Snippet" data-tip-what="Copies the currently displayed agent configuration snippet to your clipboard." data-tip-effect="Ready to paste into your terminal or agent config file.">Copy Snippet</button>
+            </div>
+            <pre class="snippet-pre" id="snippetCode"></pre>
+          </div>
+        </article>
+
+        <!-- Discovered Stack -->
+        <div class="two-col">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Models on Your Network</h2>
+                <p class="card-sub" id="serversSummary">Scanning localhost &amp; LAN…</p>
+              </div>
+            </div>
+            <div id="serversContainer" class="stack-list"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Locira Brains</h2>
+                <p class="card-sub" id="brainsSummary">Checking Locira…</p>
+              </div>
+            </div>
+            <div id="brainsContainer" class="brains-wrap"></div>
+          </article>
+        </div>
+
+        <!-- Live Activity Feed -->
+        <article class="card">
+          <div class="card-head">
+            <div class="feed-title-row">
+              <span class="dot ok pulse" id="sseDot" data-tip-title="Live Event Stream (SSE)" data-tip-what="Shows real-time connection status to /api/events." data-tip-effect="Green pulsing dot means scans, requests, intuitions, and verbs appear instantly as they happen."></span>
+              <h2 class="card-title">Live Activity</h2>
+              <span class="muted" id="activityCount">0 events</span>
+            </div>
+            <button class="btn btn-xs btn-ghost" id="clearFeedBtn" data-tip-title="Clear Activity Display" data-tip-what="Clears the visible event list in this browser tab." data-tip-effect="Visual only — does not alter saved settings, mounted brains, or proxy state.">Clear</button>
+          </div>
+          <div id="activityFeed" class="activity-feed">
+            <div class="empty-note">Waiting for agent requests or network scan events…</div>
+          </div>
+        </article>
+      </section>
+
+      <!-- TAB 2: SETTINGS -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="settings-stack">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Server &amp; Network Discovery</h2>
+                <p class="card-sub">Changes to bind host or proxy port rebind live without restarting.</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field" data-tip-title="Bind Host Interface" data-tip-what="Network interface Callosa listens on for both the GUI and OpenAI proxy." data-tip-effect="0.0.0.0 allows LAN agents to connect; 127.0.0.1 restricts access strictly to this computer. Rebinds live on Save.">
+                <label for="setHost">Bind Host <span class="help-dot">?</span></label>
+                <select id="setHost" class="input">
+                  <option value="0.0.0.0">0.0.0.0 (Localhost + LAN)</option>
+                  <option value="127.0.0.1">127.0.0.1 (This machine only)</option>
+                </select>
+              </div>
+              <div class="field" data-tip-title="Proxy & GUI Port" data-tip-what="TCP port serving both the web GUI and /v1 OpenAI proxy endpoints (default 8790)." data-tip-effect="Changing this rebinds the server live without restarting and redirects your browser tab. Update agent Base URLs if changed.">
+                <label for="setPort">Proxy Port <span class="help-dot">?</span></label>
+                <input id="setPort" type="number" min="1" max="65535" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Locira Discovery Port" data-tip-what="Port checked on localhost and LAN hosts when auto-discovering Locira (default 8777)." data-tip-effect="Change this only if you run 'locira ui' on a custom port. Triggers an automatic rescan when saved.">
+                <label for="setLociraPort">Locira Port <span class="help-dot">?</span></label>
+                <input id="setLociraPort" type="number" min="1" max="65535" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="TCP Scan Timeout (ms)" data-tip-what="Maximum wait time per host:port during concurrent TCP network sweeps (80–5000 ms)." data-tip-effect="Lower values (150–250ms) make LAN scans fast; raise to 500–1000ms if slower Wi-Fi or remote hosts are missed.">
+                <label for="setScanTimeout">TCP Scan Timeout (ms) <span class="help-dot">?</span></label>
+                <input id="setScanTimeout" type="number" min="80" max="5000" class="input mono" />
+              </div>
+              <div class="field full" data-tip-title="LLM Scan Ports" data-tip-what="Comma-separated list of ports probed for OpenAI (/v1/models) or Ollama (/api/tags) APIs." data-tip-effect="Add any custom inference port you use; fewer ports speed up Rescan, more ports broaden discovery.">
+                <label for="setScanPorts">Scan Ports (comma-separated) <span class="help-dot">?</span></label>
+                <input id="setScanPorts" type="text" class="input mono" placeholder="8000, 8080, 11434, 1234, 5000, 5001, 8081, 3000" />
+              </div>
+              <div class="field full" data-tip-title="Manual LLM Endpoints" data-tip-what="Explicit LLM server URLs probed directly alongside automatic discovery (useful across VLANs, VPNs, or Tailscale)." data-tip-effect="Included on every scan even if LAN Sweep is disabled.">
+                <label for="setManualUrls">Manual LLM URLs (optional, comma-separated) <span class="help-dot">?</span></label>
+                <input id="setManualUrls" type="text" class="input mono" placeholder="http://198.51.100.10:8000/v1" />
+              </div>
+              <div class="field" data-tip-title="Locira URL Override" data-tip-what="Forces Callosa to connect to a specific Locira server URL instead of auto-discovering." data-tip-effect="Leave blank for automatic detection; set if targeting a remote Locira instance.">
+                <label for="setLociraOverride">Locira URL Override (optional) <span class="help-dot">?</span></label>
+                <input id="setLociraOverride" type="text" class="input mono" placeholder="Auto-discover if blank" />
+              </div>
+              <div class="field" data-tip-title="Upstream Bearer API Key" data-tip-what="Optional Authorization key sent to upstream LLM servers (falls back to OPENAI_API_KEY / client header if blank)." data-tip-effect="Leave blank for local inference servers; set only if your upstream requires auth. Stored locally in state.json.">
+                <label for="setApiKey">Upstream API Key (optional) <span class="help-dot">?</span></label>
+                <input id="setApiKey" type="password" class="input mono" placeholder="Leave blank for local servers" />
+              </div>
+            </div>
+            <div class="check-row">
+              <label class="check-item" data-tip-title="Auto-Open GUI on Launch" data-tip-what="Automatically opens the Callosa dashboard in your default browser on startup." data-tip-effect="Uncheck if you run Callosa headless as a background service (can still be overridden with --no-open)."><input type="checkbox" id="setAutoOpen" /> Auto-open GUI in browser on launch <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="LAN /24 Subnet Sweep" data-tip-what="Scans all hosts (.1–.254) on active private LAN subnets plus ARP neighbors in addition to localhost." data-tip-effect="Uncheck to scan localhost and Manual URLs only, making scans instant on strict or large networks."><input type="checkbox" id="setLanScan" /> Scan active LAN /24 subnets <span class="help-dot">?</span></label>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Cognitive Loop &amp; Presets</h2>
+                <p class="card-sub">Tune how Callosa monitors reasoning streams and injects Locira memory.</p>
+              </div>
+              <div class="preset-group">
+                <button class="btn btn-xs preset-btn" data-preset="quiet" data-tip-title="Quiet Preset" data-tip-what="Raises threshold scale (1.18×), sets cooldown to 120 tokens, max interrupts to 2, and uses larger clause windows." data-tip-effect="Interrupts only on strong warnings/rules — minimal latency overhead for long derivations.">Quiet</button>
+                <button class="btn btn-xs preset-btn" data-preset="balanced" data-tip-title="Balanced Preset" data-tip-what="Restores default gate sensitivity (1.00×), 48-token cooldown, max 4 interrupts, and 12–32 token clauses." data-tip-effect="Good general-purpose balance between catching hazards early and keeping thought streams smooth.">Balanced</button>
+                <button class="btn btn-xs preset-btn" data-preset="active" data-tip-title="Active Preset" data-tip-what="Lowers threshold scale (0.88×), sets cooldown to 36 tokens, allows up to 5 interrupts, and flushes 12–36 token clauses cleanly at word/sentence boundaries." data-tip-effect="Surfaces memory intuitions responsively during coding or unfamiliar tasks without cutting mid-word.">Active</button>
+              </div>
+            </div>
+
+            <div class="check-row">
+              <label class="check-item" data-tip-title="Master Cognitive Switch" data-tip-what="Enables or disables all Callosa cognitive interception (mirrors the top bar switch)." data-tip-effect="When unchecked, all requests pass straight through to the upstream LLM unmodified."><input type="checkbox" id="setCogEnabled" /> Cognitive Memory Enabled <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="Subconscious <intuition> Interrupts" data-tip-what="Monitors streamed thought clauses in real time and splices <intuition> blocks when a memory clears ρ ≥ 1.0." data-tip-effect="Uncheck to disable automatic background interrupts while keeping conscious <brain/> verbs active."><input type="checkbox" id="setSubconscious" /> Subconscious &lt;intuition&gt; Interrupts <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="Conscious <brain/> Verbs" data-tip-what="Lets the LLM emit self-closing <brain op='recall|walk|lineage|tensions|bridge|scratchpad'/> tags mid-thought." data-tip-effect="Uncheck if using smaller models that hallucinate XML tags or if you want subconscious interrupts only."><input type="checkbox" id="setConsciousVerbs" /> Conscious &lt;brain/&gt; Verbs <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="Hide Injected XML Downstream" data-tip-what="Strips internal <intuition> and <mem> XML tags before forwarding streamed/final text to the calling agent." data-tip-effect="Keep checked so agents see clean output; uncheck when debugging exact memory blocks injected into reasoning."><input type="checkbox" id="setHideXml" /> Hide Injected XML Downstream <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="Upstream Prompt Caching" data-tip-what="Sends cache_prompt: true on upstream requests so llama-server/vLLM reuse KV-cache across mid-thought resumes." data-tip-effect="Significantly speeds up continuations on local servers; automatically disabled if an upstream rejects it in 'auto' mode."><input type="checkbox" id="setCachePrompt" /> Prompt Caching (cache_prompt) <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="Locira 3D Telemetry Pulses" data-tip-what="Sends fire-and-forget recall/intuition events to Locira's /v1/telemetry/event endpoint." data-tip-effect="Lights up Locira's 3D Brain UI in real time; uncheck to eliminate background telemetry HTTP calls."><input type="checkbox" id="setTelemetry" /> Locira 3D Telemetry Pulses <span class="help-dot">?</span></label>
+            </div>
+
+            <div class="form-grid" style="margin-top:14px;">
+              <div class="field" data-tip-title="Mid-Thought Continuation Mode" data-tip-what="Determines how Callosa resumes the LLM after splicing an <intuition> or <mem> block mid-stream." data-tip-effect="auto: tries native prefix:true and falls back to bounded turns on HTTP 400/422. prefix: forces assistant prefix. bounded: always uses standard messages.">
+                <label for="setContMode">Continuation Mode <span class="help-dot">?</span></label>
+                <select id="setContMode" class="input">
+                  <option value="auto">auto (Prefix + automatic bounded fallback)</option>
+                  <option value="prefix">prefix (reasoning_content + prefix:true)</option>
+                  <option value="bounded">bounded (Separate continuation turn)</option>
+                </select>
+              </div>
+              <div class="field" data-tip-title="Subconscious Recall Top-K" data-tip-what="Maximum number of candidate memories fetched from Locira per thought clause scan (1–24)." data-tip-effect="Higher Top-K lets the gate compare more candidates per clause, slightly increasing recall payload size.">
+                <label for="setTopK">Subconscious Recall Top-K <span class="help-dot">?</span></label>
+                <input id="setTopK" type="number" min="1" max="24" class="input mono" />
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Gate &amp; Monitor Tuning</h2>
+                <p class="card-sub">Threshold sensitivity, cooldowns, clause window, and 7-lobe priorities.</p>
+              </div>
+            </div>
+
+            <div class="slider-box" data-tip-title="Global Threshold Sensitivity Scale" data-tip-what="Multiplies all 7 lobe firing thresholds (τ) simultaneously before computing ρ = salience / (τ × scale)." data-tip-effect="Drag left (< 1.00×) to fire more intuitions more easily; drag right (> 1.00×) to require higher confidence before interrupting.">
+              <div class="slider-head">
+                <label for="setThresholdScale">Global Threshold Sensitivity Scale <span class="help-dot">?</span></label>
+                <span class="mono tag" id="thresholdScaleVal">1.00×</span>
+              </div>
+              <input id="setThresholdScale" type="range" min="0.50" max="1.60" step="0.02" />
+              <div class="slider-hints">
+                <span>0.50× (More sensitive)</span>
+                <span>1.00× (Default)</span>
+                <span>1.60× (Stricter)</span>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-top:14px;">
+              <div class="field" data-tip-title="Interrupt Cooldown (Tokens)" data-tip-what="Minimum number of reasoning tokens that must pass after an intuition fires before another subconscious interrupt is allowed." data-tip-effect="Higher cooldown gives the model breathing room to integrate each whisper; lower cooldown allows rapid back-to-back alerts.">
+                <label for="setCooldown">Cooldown Tokens <span class="help-dot">?</span></label>
+                <input id="setCooldown" type="number" min="0" max="2000" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Max Subconscious Interrupts / Turn" data-tip-what="Hard cap on automatic <intuition> flashes injected during a single agent turn (0–24)." data-tip-effect="Prevents runaway interruptions on long reasoning chains; set to 0 to suppress automatic interrupts cleanly.">
+                <label for="setMaxInterrupts">Max Interrupts / Turn <span class="help-dot">?</span></label>
+                <input id="setMaxInterrupts" type="number" min="0" max="24" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Max Conscious Verbs / Turn" data-tip-what="Maximum number of explicit <brain .../> tool tags executed in a single turn (0–24)." data-tip-effect="Caps recursive graph walks/recalls if a model repeatedly queries memory.">
+                <label for="setMaxVerbs">Max Conscious Verbs / Turn <span class="help-dot">?</span></label>
+                <input id="setMaxVerbs" type="number" min="0" max="24" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Whisper Max Tokens" data-tip-what="Token budget (~4 chars/token) for each injected <intuition> block (40–1000)." data-tip-effect="Longer records exceeding this budget are trimmed with a hint telling the model how to expand them via <brain op='walk'/>.">
+                <label for="setWhisperTokens">Whisper Max Tokens <span class="help-dot">?</span></label>
+                <input id="setWhisperTokens" type="number" min="40" max="1000" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Verb Result Max Tokens" data-tip-what="Maximum token budget for <mem> blocks returned from conscious <brain/> calls (60–1200)." data-tip-effect="Larger values preserve fuller multi-hop graph/lineage details; smaller values save context window.">
+                <label for="setMemTokens">Verb Result Max Tokens <span class="help-dot">?</span></label>
+                <input id="setMemTokens" type="number" min="60" max="1200" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Min Clause Tokens" data-tip-what="Minimum words/tokens buffered before a punctuation boundary (. ? ! ; : newline) triggers a Locira scan." data-tip-effect="Lowering triggers scans on shorter sentences; raising batches more context per scan and reduces Locira query rate.">
+                <label for="setMinClause">Min Clause Tokens <span class="help-dot">?</span></label>
+                <input id="setMinClause" type="number" min="4" max="120" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Max Clause Window Tokens" data-tip-what="Force-flushes the thought buffer for a scan after this many tokens even without sentence punctuation." data-tip-effect="Keeps subconscious monitoring responsive when models emit long run-on thoughts without periods.">
+                <label for="setMaxWindow">Max Clause Window Tokens <span class="help-dot">?</span></label>
+                <input id="setMaxWindow" type="number" min="8" max="256" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Max Entity Anchors" data-tip-what="Number of key technical identifiers from WorkingMemory appended as [ctx: ...] to each subconscious scan query." data-tip-effect="Prevents vague pronoun clauses like 'drop it now' from losing topic context; 0 disables anchor grounding.">
+                <label for="setAnchors">Max Entity Anchors <span class="help-dot">?</span></label>
+                <input id="setAnchors" type="number" min="0" max="12" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Conflict Boost Multiplier" data-tip-what="Salience multiplier applied when a candidate supersedes an already-cited memory or has anchor_changed=true." data-tip-effect="Raising (> 1.25) ensures updated rules or contradictions strongly override stale reasoning.">
+                <label for="setConflictBoost">Conflict Boost <span class="help-dot">?</span></label>
+                <input id="setConflictBoost" type="number" min="1.0" max="3.0" step="0.05" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Title Overlap Dedup Threshold" data-tip-what="Jaccard similarity cutoff against previously delivered memory titles (0.1–1.0)." data-tip-effect="Lower values suppress near-duplicate sibling memories more aggressively; rule conflicts bypass this check automatically.">
+                <label for="setOverlap">Title Overlap Dedup <span class="help-dot">?</span></label>
+                <input id="setOverlap" type="number" min="0.1" max="1.0" step="0.05" class="input mono" />
+              </div>
+            </div>
+
+            <div class="lobes-split">
+              <div>
+                <h3 class="sub-heading">Region Priorities</h3>
+                <div id="regionPriorityGrid" class="kv-grid"></div>
+              </div>
+              <div>
+                <h3 class="sub-heading">Region Thresholds (τ)</h3>
+                <div id="regionThresholdGrid" class="kv-grid"></div>
+              </div>
+            </div>
+          </article>
+
+          <div class="settings-footer">
+            <button class="btn" id="resetSettingsBtn" data-tip-title="Reset Settings to Defaults" data-tip-what="Restores all server, scanner, cognitive, and gate settings to factory defaults (keeps selected model/brains)." data-tip-effect="Saves immediately and live-rebinds back to 0.0.0.0:8790 if the port was changed.">Reset to Defaults</button>
+            <button class="btn btn-primary" id="saveSettingsBtn" data-tip-title="Save & Apply Settings" data-tip-what="Validates all fields, saves them atomically to ~/.config/callosa/state.json, and applies immediately." data-tip-effect="Live-rebinds the server if Host/Port changed and re-runs network scan if scanner settings changed.">Save &amp; Apply</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toastStack" class="toast-stack"></div>
+  <div id="richTooltip" class="rich-tooltip" role="tooltip" aria-hidden="true"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
