@@ -5,6 +5,7 @@ import asyncio
 import json
 import pathlib
 from bench.runner import run_benchmark
+from bench.hermes_bench.runner import add_hermes_bench_subparser, cli_main as hermes_bench_cli_main
 from callosa.config import CallosaConfig
 from callosa.locira_bridge import LociraBridge, init_sqlite_brain
 from callosa.models import MemoryItem
@@ -200,6 +201,8 @@ def main() -> None:
     p_trace = sub.add_parser("trace", help="Inspect a recorded JSONL trace")
     p_trace.add_argument("trace_file")
 
+    add_hermes_bench_subparser(sub)
+
     for ui_cmd_name in ("ui", "gui"):
         p_ui = sub.add_parser(ui_cmd_name, help="Launch Callosa Studio web GUI")
         p_ui.add_argument("--host", default="127.0.0.1")
@@ -218,6 +221,8 @@ def main() -> None:
         asyncio.run(_cmd_bench(args))
     elif args.cmd == "trace":
         _cmd_trace(args)
+    elif args.cmd == "hermes-bench":
+        hermes_bench_cli_main(args)
     elif args.cmd in {"ui", "gui"}:
         _cmd_ui(args)
 

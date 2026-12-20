@@ -8,6 +8,7 @@ __pycache__/
 build/
 dist/
 bench_results/
+.bench_cache/
 traces/
 .locira/
 *.db-wal
@@ -15,3 +16,13 @@ traces/
 configs/proxy_state.json
 docs/
 callosa_setup_usage_complete_documentation.md
+*.docx
+*_SPEC.md
+internal_*.md
+bootstrap_callosa.py
+brain_catalog.json
+distill_all_brains.py
+distill_coding_brain.py
+patch_callosa_live.py
+verify_hde_paper.py
+bench/quantum_paper_compare.py

@@ -21,6 +21,10 @@ STOPWORDS = {
     "derive", "compute", "evaluate", "compare", "address", "whether",
     "session", "traceback", "kanban", "failed", "completed", "deliverables",
     "workspace", "trigger", "observed", "diagnostics",
+    # Built-in agent tool names (prevent false matches against library/code memories)
+    "write_file", "read_file", "patch_file", "search_files", "list_files",
+    "terminal", "execute_code", "memory_recall", "memory_remember",
+    "memory_lesson_add", "memory_lesson_outcome", "apply_patch", "run_command", "todo",
 }
 
 ENTITY_RE = re.compile(r"[A-Za-z][A-Za-z0-9_./:-]{2,}")

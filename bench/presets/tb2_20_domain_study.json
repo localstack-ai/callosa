@@ -1,0 +1,62 @@
+{
+  "name": "tb2-20-domain-study",
+  "suite": "terminal-bench-2",
+  "tasks": [
+    "sparql-university",
+    "mcmc-sampling-stan",
+    "extract-moves-from-video",
+    "llm-inference-batching-scheduler",
+    "feal-differential-cryptanalysis",
+    "train-fasttext",
+    "bn-fit-modify",
+    "fix-code-vulnerability",
+    "cancel-async-tasks",
+    "configure-git-webserver",
+    "video-processing",
+    "log-summary-date-ranges",
+    "build-cython-ext",
+    "chess-best-move",
+    "portfolio-optimization",
+    "constraints-scheduling",
+    "feal-linear-cryptanalysis",
+    "model-extraction-relu-logits",
+    "dna-assembly",
+    "protein-assembly"
+  ],
+  "in_domain_tasks": [
+    "sparql-university",
+    "mcmc-sampling-stan",
+    "extract-moves-from-video",
+    "llm-inference-batching-scheduler",
+    "feal-differential-cryptanalysis",
+    "train-fasttext",
+    "bn-fit-modify",
+    "fix-code-vulnerability",
+    "cancel-async-tasks",
+    "configure-git-webserver",
+    "video-processing",
+    "build-cython-ext",
+    "feal-linear-cryptanalysis",
+    "model-extraction-relu-logits"
+  ],
+  "control_tasks": [
+    "log-summary-date-ranges",
+    "chess-best-move",
+    "portfolio-optimization",
+    "constraints-scheduling",
+    "dna-assembly",
+    "protein-assembly"
+  ],
+  "default_settings": {
+    "reasoning": "medium",
+    "max_turns": 35,
+    "run_budget": 300,
+    "callosa_arm": 3
+  },
+  "corpus_file": "bench/presets/tb2_blind_domain_corpus.json",
+  "notes": "Zero-peeking blind domain study on Terminal-Bench 2.0 (14 in-domain tasks across 6 newly generated practitioner curricula + existing asyncio/security coverage, and 6 deliberately untrained control tasks). Corpus generated strictly from broad engineering syllabi with no access to benchmark task prompts, Dockerfiles, tests, or solutions.",
+  "example_commands": {
+    "passthrough_cold": "callosa hermes-bench --suite terminal-bench-2 --tasks sparql-university,mcmc-sampling-stan,extract-moves-from-video,llm-inference-batching-scheduler,feal-differential-cryptanalysis,train-fasttext,bn-fit-modify,fix-code-vulnerability,cancel-async-tasks,configure-git-webserver,video-processing,log-summary-date-ranges,build-cython-ext,chess-best-move,portfolio-optimization,constraints-scheduling,feal-linear-cryptanalysis,model-extraction-relu-logits,dna-assembly,protein-assembly --runs 1 --reasoning medium --max-turns 35 --run-budget 300 --model <YOUR_MODEL> --endpoint <YOUR_ENDPOINT> --output-dir bench_results/tb2_sample_cold",
+    "warm_locira_and_callosa": "callosa hermes-bench --suite terminal-bench-2 --tasks sparql-university,mcmc-sampling-stan,extract-moves-from-video,llm-inference-batching-scheduler,feal-differential-cryptanalysis,train-fasttext,bn-fit-modify,fix-code-vulnerability,cancel-async-tasks,configure-git-webserver,video-processing,log-summary-date-ranges,build-cython-ext,chess-best-move,portfolio-optimization,constraints-scheduling,feal-linear-cryptanalysis,model-extraction-relu-logits,dna-assembly,protein-assembly --runs 2,3 --warm-brain <PATH_TO_SAMPLE_BRAIN> --reasoning medium --max-turns 35 --run-budget 300 --model <YOUR_MODEL> --endpoint <YOUR_ENDPOINT> --output-dir bench_results/tb2_sample_warm"
+  }
+}

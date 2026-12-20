@@ -855,14 +855,152 @@ class LociraBridge:
             triples = list(beliefs_resp.json().get("triples") or [])
         return items_by_id, edges, triples
 
-    def walk(self, start_id: int, rels: list[str] | None = None, hops: int = 2) -> list[MemoryItem]:
+    def _fetch_sqlite_items_by_ids(
+        self,
+        conn: sqlite3.Connection,
+        tables: set[str],
+        ids: list[int],
+        default_brain: str,
+    ) -> dict[int, MemoryItem]:
+        if not ids:
+            return {}
+        unique_ids = list(dict.fromkeys(int(i) for i in ids))
+        placeholders = ",".join("?" for _ in unique_ids)
+        out: dict[int, MemoryItem] = {}
+        if "memories" in tables:
+            rows = conn.execute(
+                f"SELECT * FROM memories WHERE id IN ({placeholders})",
+                unique_ids,
+            ).fetchall()
+            for r in rows:
+                it = self._row_to_item(r, default_brain=default_brain)
+                out[it.id] = it
+        elif "items" in tables:
+            has_lessons = "lessons" in tables
+            sql = (
+                f"SELECT items.*, lessons.stage AS lesson_stage "
+                f"FROM items LEFT JOIN lessons ON lessons.item_id = items.id "
+                f"WHERE items.id IN ({placeholders}) AND items.deleted_at IS NULL AND items.quarantined = 0"
+                if has_lessons
+                else f"SELECT * FROM items WHERE id IN ({placeholders}) AND deleted_at IS NULL AND quarantined = 0"
+            )
+            rows = conn.execute(sql, unique_ids).fetchall()
+            for r in rows:
+                it = self._row_to_item(r, default_brain=default_brain)
+                out[it.id] = it
+        return out
+
+    def _targeted_sqlite_walk(
+        self,
+        start_id: int,
+        rels: list[str] | None = None,
+        hops: int = 2,
+        max_neighbors: int = 5,
+        include_root: bool = False,
+    ) -> list[MemoryItem]:
+        """Fast indexed BFS walk across Locira SQLite DBs without loading all items/edges."""
         hops = max(1, min(3, hops))
-        items_by_id = {it.id: it for it in self._load_all_items(include_superseded=True)}
-        adj: dict[int, list[tuple[str, int]]] = {}
+        rel_filter = set(rels) if rels else None
+        results: list[MemoryItem] = []
+        seen_keys: set[tuple[str, int]] = set()
+        root_added = False
+
         for db_path in self.db_paths:
             if not pathlib.Path(db_path).exists():
                 continue
+            default_brain = "permanent" if "permanent" in str(db_path) else "project"
             conn = self._open_ro(db_path)
+            try:
+                tables = {
+                    r["name"]
+                    for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                if "items" not in tables and "memories" not in tables:
+                    continue
+
+                root_map = self._fetch_sqlite_items_by_ids(conn, tables, [start_id], default_brain)
+                root_item = root_map.get(start_id)
+                if include_root and root_item is not None and not root_added:
+                    key = (root_item.brain, root_item.id)
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        results.append(root_item)
+                        root_added = True
+
+                if "edges" not in tables:
+                    continue
+
+                edge_cols = {r["name"] for r in conn.execute("PRAGMA table_info(edges)").fetchall()}
+                has_valid_until = "valid_until" in edge_cols
+                has_weight = "weight" in edge_cols
+
+                visited = {start_id}
+                frontier = [start_id]
+                neighbor_scores: dict[int, float] = {}
+                target_pool = max(1, max_neighbors * 2)
+
+                for _depth in range(hops):
+                    if not frontier or len(neighbor_scores) >= target_pool:
+                        break
+                    ph = ",".join("?" for _ in frontier)
+                    where = f"(src_id IN ({ph}) OR dst_id IN ({ph}))"
+                    if has_valid_until:
+                        where += " AND valid_until IS NULL"
+                    sel_w = "weight" if has_weight else "1.0 AS weight"
+                    order = "ORDER BY weight DESC" if has_weight else ""
+                    sql = f"SELECT src_id, rel, dst_id, {sel_w} FROM edges WHERE {where} {order} LIMIT 40"
+                    rows = conn.execute(sql, [*frontier, *frontier]).fetchall()
+
+                    next_frontier: list[int] = []
+                    frontier_set = set(frontier)
+                    for row in rows:
+                        s, r, d = int(row["src_id"]), str(row["rel"]), int(row["dst_id"])
+                        w = float(row["weight"]) if row["weight"] is not None else 1.0
+                        if rel_filter is not None and r not in rel_filter:
+                            continue
+                        nxt = d if s in frontier_set else s
+                        if nxt in visited:
+                            continue
+                        visited.add(nxt)
+                        if w > neighbor_scores.get(nxt, -1.0):
+                            neighbor_scores[nxt] = w
+                        next_frontier.append(nxt)
+                        if len(neighbor_scores) >= target_pool:
+                            break
+                    frontier = next_frontier
+
+                if neighbor_scores:
+                    ordered_ids = [
+                        nid
+                        for nid, _ in sorted(neighbor_scores.items(), key=lambda kv: kv[1], reverse=True)
+                    ]
+                    fetched = self._fetch_sqlite_items_by_ids(conn, tables, ordered_ids, default_brain)
+                    added_for_db = 0
+                    for nid in ordered_ids:
+                        if added_for_db >= max_neighbors:
+                            break
+                        it = fetched.get(nid)
+                        if it is None:
+                            continue
+                        key = (it.brain, it.id)
+                        if key not in seen_keys:
+                            seen_keys.add(key)
+                            results.append(it)
+                            added_for_db += 1
+            finally:
+                conn.close()
+
+        return results
+
+    def has_neighbors(self, item_id: int) -> bool:
+        """Fast indexed check for whether an item has any active graph edges."""
+        for db_path in self.db_paths:
+            if not pathlib.Path(db_path).exists():
+                continue
+            try:
+                conn = self._open_ro(db_path)
+            except Exception:
+                continue
             try:
                 tables = {
                     r["name"]
@@ -870,14 +1008,21 @@ class LociraBridge:
                 }
                 if "edges" not in tables:
                     continue
-                for row in conn.execute("SELECT src_id, rel, dst_id FROM edges").fetchall():
-                    s, r, d = int(row["src_id"]), str(row["rel"]), int(row["dst_id"])
-                    adj.setdefault(s, []).append((r, d))
-                    adj.setdefault(d, []).append((r, s))
+                edge_cols = {r["name"] for r in conn.execute("PRAGMA table_info(edges)").fetchall()}
+                where = "(src_id = ? OR dst_id = ?)"
+                if "valid_until" in edge_cols:
+                    where += " AND valid_until IS NULL"
+                row = conn.execute(f"SELECT 1 FROM edges WHERE {where} LIMIT 1", (item_id, item_id)).fetchone()
+                if row is not None:
+                    return True
+            except Exception:
+                continue
             finally:
                 conn.close()
+        return False
 
-        return self._bfs_walk(start_id, adj, items_by_id, rels=rels, hops=hops)
+    def walk(self, start_id: int, rels: list[str] | None = None, hops: int = 2) -> list[MemoryItem]:
+        return self._targeted_sqlite_walk(start_id=start_id, rels=rels, hops=hops, include_root=False)
 
     def _bfs_walk(
         self,
@@ -911,10 +1056,21 @@ class LociraBridge:
         rels: list[str] | None = None,
         hops: int = 2,
         brains: list[str] | None = None,
+        include_root: bool = False,
     ) -> list[MemoryItem]:
+        named_brains, core_layers = self._partition_brains(brains)
+        if self.db_paths and (core_layers or not named_brains):
+            sqlite_items = self._targeted_sqlite_walk(
+                start_id=start_id,
+                rels=rels,
+                hops=hops,
+                include_root=include_root,
+            )
+            if sqlite_items:
+                return sqlite_items
+
         if await self._use_http():
             try:
-                named_brains, core_layers = self._partition_brains(brains)
                 brain_targets: list[str | None] = []
                 if named_brains:
                     brain_targets.extend(named_brains)
@@ -931,11 +1087,22 @@ class LociraBridge:
                         adj.setdefault(d, []).append((r, s))
                     # Check both project-offset ID (1_000_000_000 + start_id) and direct ID
                     candidate_starts = []
-                    if start_id < 1_000_000_000 and (1_000_000_000 + start_id) in adj:
+                    if start_id < 1_000_000_000 and (
+                        (1_000_000_000 + start_id) in adj
+                        or (include_root and (1_000_000_000 + start_id) in items_by_id)
+                    ):
                         candidate_starts.append((1_000_000_000 + start_id, True))
-                    if start_id in adj:
+                    if start_id in adj or (include_root and start_id in items_by_id):
                         candidate_starts.append((start_id, False))
                     for lookup_id, is_offset in candidate_starts:
+                        if include_root and lookup_id in items_by_id:
+                            root_it = items_by_id[lookup_id]
+                            if is_offset and root_it.id >= 1_000_000_000:
+                                root_it = root_it.model_copy(update={"id": root_it.id - 1_000_000_000})
+                            key = (root_it.brain, root_it.id)
+                            if key not in seen_keys:
+                                seen_keys.add(key)
+                                results.append(root_it)
                         for it in self._bfs_walk(lookup_id, adj, items_by_id, rels=rels, hops=hops):
                             if is_offset and it.id >= 1_000_000_000:
                                 it = it.model_copy(update={"id": it.id - 1_000_000_000})
@@ -947,7 +1114,7 @@ class LociraBridge:
             except Exception:
                 if self.backend == "http":
                     raise
-        return self.walk(start_id=start_id, rels=rels, hops=hops)
+        return self._targeted_sqlite_walk(start_id=start_id, rels=rels, hops=hops, include_root=include_root)
 
     def lineage(self, item_id: int) -> list[MemoryItem]:
         all_items = self._load_all_items(include_superseded=True)
@@ -1132,8 +1299,17 @@ class LociraBridge:
                 return [], f"invalid id '{a.get('id', '')}' for walk; pass a numeric memory id"
             rels = [r.strip() for r in a["rels"].split(",") if r.strip()] if "rels" in a else None
             hops = max(1, min(3, self._safe_int(a.get("hops"), 2)))
-            items = await self.walk_async(start_id=start_id, rels=rels, hops=hops, brains=default_brains)
-            self.fire_telemetry("edge_traverse", {"start_id": start_id, "edges": [[start_id, it.id] for it in items]})
+            items = await self.walk_async(
+                start_id=start_id,
+                rels=rels,
+                hops=hops,
+                brains=default_brains,
+                include_root=True,
+            )
+            self.fire_telemetry(
+                "edge_traverse",
+                {"start_id": start_id, "edges": [[start_id, it.id] for it in items if it.id != start_id]},
+            )
             return items, f"walk from #{start_id} ({hops} hops)"
         if op == "lineage":
             item_id = self._safe_int(a.get("id"), 0)

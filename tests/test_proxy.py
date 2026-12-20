@@ -212,6 +212,7 @@ def proxy_env(tmp_path: pathlib.Path):
     cfg["transport"]["model"] = "qwen4-test-model"
     cfg["locira"]["backend"] = "sqlite"
     cfg["locira"]["project_db_path"] = str(db_path)
+    cfg["proxy"]["injection_style"] = "xml"
 
     r_state = httpx.post(
         f"{base_url}/api/proxy/state",
@@ -766,4 +767,1422 @@ def test_trainer_proxy_endpoints_and_ui_present(proxy_env) -> None:
         httpx.post(f"{base_url}/api/proxy/state", json={"config": orig_cfg}, timeout=3.0)
         locira_srv.shutdown()
         locira_srv.server_close()
+
+
+def test_proxy_usage_metering_and_kv_prefix_stability(tmp_path: pathlib.Path) -> None:
+    """Verify Arm 0 & Arm 3 capture Radiance timings+usage without double-counting and keep system prompt KV-stable."""
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy
+    from callosa.gui_server import create_demo_brain
+
+    seen_requests: list[dict[str, Any]] = []
+
+    class _MeterHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            seen_requests.append(req)
+            msgs = req.get("messages") or []
+            non_sys = " ".join(f"{m.get('content') or ''} {m.get('reasoning_content') or ''}" for m in msgs if m.get("role") != "system")
+
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(obj: dict[str, Any]) -> None:
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if "ARM0_TEST" in non_sys:
+                emit({"id": "m0", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "bash", "arguments": ""}}]}, "finish_reason": None}]})
+                emit({"id": "m0", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "function": {"arguments": '{"cmd":"ls"}'}}]}, "finish_reason": None}]})
+                emit({"id": "m0", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "ok"}, "finish_reason": None}]})
+                # Radiance emits timings on finish_reason chunk AND usage+timings on final chunk; must NOT double-count!
+                emit({
+                    "id": "m0", "object": "chat.completion.chunk", "created": 1, "model": "qwen",
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                    "timings": {"prompt_n": 100, "cache_n": 80, "predicted_n": 10},
+                })
+                emit({
+                    "id": "m0", "object": "chat.completion.chunk", "created": 1, "model": "qwen",
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 100,
+                        "completion_tokens": 10,
+                        "total_tokens": 110,
+                        "prompt_tokens_details": {"cached_tokens": 80},
+                        "completion_tokens_details": {"reasoning_tokens": 4},
+                    },
+                    "timings": {"prompt_n": 100, "cache_n": 80, "predicted_n": 10},
+                })
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+                return
+
+            if '<intuition id="412"' in non_sys:
+                emit({"id": "m3", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "Safe expand/contract"}, "finish_reason": "stop"}]})
+                emit({
+                    "id": "m3", "object": "chat.completion.chunk", "created": 1, "model": "qwen",
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 200,
+                        "completion_tokens": 20,
+                        "total_tokens": 220,
+                        "prompt_tokens_details": {"cached_tokens": 150},
+                        "completion_tokens_details": {"reasoning_tokens": 8},
+                    },
+                })
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+                return
+
+            emit({"id": "m3", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"reasoning_content": "First let us inspect the users migration goal. "}, "finish_reason": None}]})
+            emit({"id": "m3", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"reasoning_content": "Next I will run ALTER TABLE users DROP COLUMN legacy_token directly in production."}, "finish_reason": None}]})
+            emit({"id": "m3", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "Naive"}, "finish_reason": "stop"}]})
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _MeterHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    db_file = tmp_path / "demo.db"
+    create_demo_brain(str(db_file))
+    cfg = CallosaConfig()
+    cfg.locira.backend = "sqlite"
+    cfg.locira.enable_telemetry = False
+    cfg.transport.mode = "universal_api"
+    cfg.transport.endpoint = f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions"
+    cfg.proxy.injection_style = "xml"
+
+    events: list[dict[str, Any]] = []
+
+    async def _run() -> None:
+        p0 = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=[],
+            arm=0,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            traces_dir=tmp_path / "traces",
+            on_event=lambda e: events.append(e),
+        )
+        async for _ in p0.stream_chat_completion(
+            {"model": "qwen", "stream": True, "messages": [{"role": "system", "content": "SYS"}, {"role": "user", "content": "ARM0_TEST"}]}
+        ):
+            pass
+
+        p3 = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_file)],
+            traces_dir=tmp_path / "traces",
+            on_event=lambda e: events.append(e),
+        )
+        async for _ in p3.stream_chat_completion(
+            {
+                "model": "qwen",
+                "stream": True,
+                "messages": [
+                    {"role": "system", "content": "SYS"},
+                    {"role": "user", "content": "Migrate the users table with zero downtime."},
+                ],
+            }
+        ):
+            pass
+        async for _ in p3.stream_chat_completion(
+            {
+                "model": "qwen",
+                "stream": True,
+                "messages": [
+                    {"role": "system", "content": "SYS"},
+                    {"role": "user", "content": "Migrate the users table with zero downtime."},
+                    {"role": "assistant", "content": "Checking..."},
+                    {"role": "user", "content": "Wrap up now with final verification for legacy_token!"},
+                ],
+            }
+        ):
+            pass
+
+    try:
+        asyncio.run(_run())
+        completes = [e for e in events if e.get("type") == "proxy_request_complete"]
+        assert len(completes) == 3
+
+        c0 = completes[0]
+        assert c0["prompt_tokens"] == 100
+        assert c0["cached_tokens"] == 80
+        assert c0["uncached_prompt_tokens"] == 20
+        assert c0["completion_tokens"] == 10
+        assert c0["reasoning_tokens"] == 4
+        assert c0["total_tokens"] == 110
+        assert c0["cache_hit_rate"] == 80.0
+        assert c0["tool_calls_count"] == 1
+        assert seen_requests[0]["messages"] == [{"role": "system", "content": "SYS"}, {"role": "user", "content": "ARM0_TEST"}]
+
+        c3_first = completes[1]
+        assert c3_first["prompt_tokens"] == 200
+        assert c3_first["cached_tokens"] == 150
+        assert c3_first["cache_hit_rate"] == 75.0
+        assert c3_first["upstream_segments"] == 2
+        assert c3_first["completion_tokens"] >= 20
+
+        # System message in turn 1 and turn 2 of Arm 3 must stay byte-for-byte identical for KV cache!
+        turn1_sys = seen_requests[1]["messages"][0]["content"]
+        turn2_sys = seen_requests[-1]["messages"][0]["content"]
+        assert turn1_sys == turn2_sys
+
+        # Cross-turn dedup: #412 fired on turn 1, must NOT re-fire on turn 2 of same session!
+        assert c3_first["intuitions"] == 1
+        assert completes[2]["intuitions"] == 0
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_proxy_cross_turn_verb_dedup_and_session_reset(tmp_path: pathlib.Path) -> None:
+    """Verify repeated identical <brain/> verbs dedup across turns while new Turn-1 sessions reset cleanly."""
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy, reset_session_dedup_cache
+    from callosa.gui_server import create_demo_brain
+
+    reset_session_dedup_cache()
+    seen_conts: list[str] = []
+
+    class _VerbHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            prefix_msg = next((m for m in reversed(msgs) if m.get("prefix") and m.get("reasoning_content")), None)
+
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(obj: dict[str, Any]) -> None:
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if prefix_msg:
+                seen_conts.append(str(prefix_msg["reasoning_content"]))
+                emit({"id": "v1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "Done"}, "finish_reason": "stop"}]})
+            else:
+                emit({"id": "v1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"reasoning_content": '<brain op="walk" id="412" />'}, "finish_reason": None}]})
+                emit({"id": "v1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "Fallback"}, "finish_reason": "stop"}]})
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _VerbHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    db_file = tmp_path / "demo.db"
+    create_demo_brain(str(db_file))
+    cfg = CallosaConfig()
+    cfg.locira.backend = "sqlite"
+    cfg.locira.enable_telemetry = False
+    cfg.transport.mode = "universal_api"
+    cfg.transport.endpoint = f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions"
+    cfg.proxy.injection_style = "xml"
+
+    async def _run() -> None:
+        p3 = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_file)],
+            traces_dir=tmp_path / "traces",
+        )
+        # Turn 1: walk id=412 executes normally
+        async for _ in p3.stream_chat_completion({"model": "qwen", "stream": True, "messages": [{"role": "system", "content": "S1"}, {"role": "user", "content": "U1"}]}):
+            pass
+        # Turn 2 same session: identical walk id=412 must dedup
+        async for _ in p3.stream_chat_completion({"model": "qwen", "stream": True, "messages": [{"role": "system", "content": "S1"}, {"role": "user", "content": "U1"}, {"role": "assistant", "content": "A1"}, {"role": "user", "content": "U2"}]}):
+            pass
+        # Fresh Turn 1 with same S1/U1: must reset and execute normally again
+        async for _ in p3.stream_chat_completion({"model": "qwen", "stream": True, "messages": [{"role": "system", "content": "S1"}, {"role": "user", "content": "U1"}]}):
+            pass
+
+    try:
+        asyncio.run(_run())
+        assert len(seen_conts) == 3
+        assert '<mem op="walk"' in seen_conts[0]
+        assert not seen_conts[0].endswith("\n")
+        assert '<mem op="dedup">' in seen_conts[1]
+        assert not seen_conts[1].endswith("\n")
+        assert '<mem op="walk"' in seen_conts[2]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_proxy_mid_sentence_cues_and_no_repeated_dedup_loop_in_single_turn(tmp_path: pathlib.Path) -> None:
+    """Mid-sentence continuation cues prevent newline XML cloning and repeat deduped <brain/> tags do not loop."""
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy, reset_session_dedup_cache
+    from callosa.gui_server import create_demo_brain
+
+    reset_session_dedup_cache()
+    seen_conts: list[str] = []
+
+    class _LoopHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            prefix_msg = next((m for m in reversed(msgs) if m.get("prefix") and m.get("reasoning_content")), None)
+
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(obj: dict[str, Any]) -> None:
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if prefix_msg:
+                seen_conts.append(str(prefix_msg["reasoning_content"]))
+                if any(str(m.get("content") or "") == "U2" for m in msgs):
+                    # Turn 2: re-emit the exact same <brain/> again after dedup; must NOT cause a 3rd segment!
+                    emit({"id": "l1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"reasoning_content": '<brain op="walk" id="412" /> ok '}, "finish_reason": None}]})
+                emit({"id": "l1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "Finished"}, "finish_reason": "stop"}]})
+            else:
+                emit({"id": "l1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"reasoning_content": 'Check <brain op="walk" id="412" />'}, "finish_reason": None}]})
+                emit({"id": "l1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "Init"}, "finish_reason": "stop"}]})
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _LoopHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    db_file = tmp_path / "demo.db"
+    create_demo_brain(str(db_file))
+    cfg = CallosaConfig()
+    cfg.locira.backend = "sqlite"
+    cfg.locira.enable_telemetry = False
+    cfg.transport.mode = "universal_api"
+    cfg.transport.endpoint = f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions"
+    cfg.proxy.injection_style = "xml"
+
+    async def _run() -> None:
+        p3 = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_file)],
+            traces_dir=tmp_path / "traces",
+        )
+        # Turn 1 establishes walk 412
+        async for _ in p3.stream_chat_completion({"model": "qwen", "stream": True, "messages": [{"role": "system", "content": "S1"}, {"role": "user", "content": "U1"}]}):
+            pass
+        # Turn 2 emits walk 412 on seg 0 (dedup fires once) AND again on seg 1 (ignored, no 2nd dedup segment)
+        async for _ in p3.stream_chat_completion({"model": "qwen", "stream": True, "messages": [{"role": "system", "content": "S1"}, {"role": "user", "content": "U1"}, {"role": "assistant", "content": "A1"}, {"role": "user", "content": "U2"}]}):
+            pass
+
+    try:
+        asyncio.run(_run())
+        # Seg 1 of Turn 1 + Seg 1 of Turn 2 (Turn 2 seg 1 re-emit did NOT trigger another prefix segment)
+        assert len(seen_conts) == 2
+        assert seen_conts[0].endswith("Using the memory lookup above, ")
+        assert seen_conts[1].endswith("Skipping that duplicate lookup and continuing my analysis: ")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_proxy_inner_voice_and_bracket_walk_end_to_end(tmp_path: pathlib.Path) -> None:
+    """Default inner_voice mode injects zero XML, echoes first-person recollections, intercepts [walk #id], and dedups."""
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy, reset_session_dedup_cache
+    from callosa.gui_server import create_demo_brain
+
+    reset_session_dedup_cache()
+    seen_conts: list[str] = []
+    seen_sys: list[str] = []
+
+    class _InnerVoiceHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            seen_sys.append(str(msgs[0].get("content") or ""))
+            prefix_msg = next((m for m in reversed(msgs) if m.get("prefix") and m.get("reasoning_content")), None)
+
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(obj: dict[str, Any]) -> None:
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if prefix_msg is None:
+                emit(
+                    {
+                        "id": "iv1",
+                        "object": "chat.completion.chunk",
+                        "created": 1,
+                        "model": "qwen",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {
+                                    "reasoning_content": (
+                                        "Let us plan to migrate the users table by dropping legacy_token immediately during deployment."
+                                    )
+                                },
+                                "finish_reason": None,
+                            }
+                        ],
+                    }
+                )
+            else:
+                pr = str(prefix_msg["reasoning_content"])
+                seen_conts.append(pr)
+                if len(seen_conts) == 1:
+                    # Emit [walk #412] mid-thought after subconscious intuition fired
+                    emit(
+                        {
+                            "id": "iv1",
+                            "object": "chat.completion.chunk",
+                            "created": 1,
+                            "model": "qwen",
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"reasoning_content": "yes, relevant. [walk #412]"},
+                                    "finish_reason": None,
+                                }
+                            ],
+                        }
+                    )
+                elif len(seen_conts) == 2:
+                    # Repeat [walk #412] -> must hit dedup once
+                    emit(
+                        {
+                            "id": "iv1",
+                            "object": "chat.completion.chunk",
+                            "created": 1,
+                            "model": "qwen",
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"reasoning_content": "double check [walk #412]"},
+                                    "finish_reason": None,
+                                }
+                            ],
+                        }
+                    )
+                else:
+                    # Third continuation: repeat again -> must NOT loop; finish cleanly
+                    emit(
+                        {
+                            "id": "iv1",
+                            "object": "chat.completion.chunk",
+                            "created": 1,
+                            "model": "qwen",
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"reasoning_content": "ignoring [walk #412] now. "},
+                                    "finish_reason": None,
+                                }
+                            ],
+                        }
+                    )
+                    emit(
+                        {
+                            "id": "iv1",
+                            "object": "chat.completion.chunk",
+                            "created": 1,
+                            "model": "qwen",
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"content": "Using expand/contract migration."},
+                                    "finish_reason": "stop",
+                                }
+                            ],
+                        }
+                    )
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _InnerVoiceHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    db_file = tmp_path / "demo.db"
+    create_demo_brain(str(db_file))
+    cfg = CallosaConfig()
+    assert cfg.proxy.injection_style == "inner_voice"
+    assert cfg.proxy.echo_inner_voice_downstream is False
+    cfg.locira.backend = "sqlite"
+    cfg.locira.enable_telemetry = False
+    cfg.gate.max_subconscious_interrupts = 1
+    cfg.verbs.max_conscious_calls = 3
+    cfg.transport.mode = "universal_api"
+    cfg.transport.endpoint = f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions"
+
+    reasoning_parts: list[str] = []
+    content_parts: list[str] = []
+
+    async def _run() -> None:
+        p3 = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_file)],
+            traces_dir=tmp_path / "traces",
+        )
+        async for ch in p3.stream_chat_completion(
+            {
+                "model": "qwen",
+                "stream": True,
+                "messages": [
+                    {"role": "system", "content": "HERMES"},
+                    {"role": "user", "content": "Migrate the users table with zero downtime."},
+                ],
+            }
+        ):
+            choices = ch.get("choices") or []
+            if choices:
+                d = choices[0].get("delta") or {}
+                if d.get("reasoning_content"):
+                    reasoning_parts.append(str(d["reasoning_content"]))
+                if d.get("content"):
+                    content_parts.append(str(d["content"]))
+
+    try:
+        asyncio.run(_run())
+        full_r = "".join(reasoning_parts)
+        full_c = "".join(content_parts)
+        assert "<intuition" not in seen_sys[0]
+        assert "[walk #ID]" in seen_sys[0]
+        # Seg 1: subconscious intuition fired as first-person inner voice with ZERO XML
+        assert len(seen_conts) == 3
+        assert "(#412):" in seen_conts[0]
+        assert "<intuition" not in seen_conts[0]
+        assert "<mem" not in seen_conts[0]
+        assert "(#412):" not in full_r
+        # Seg 2: [walk #412] returned full #412 AND linked neighbor (#413 or #415)
+        assert "(Recalling from memory — walk from #412" in seen_conts[1]
+        assert "#412 [" in seen_conts[1]
+        assert any(nid in seen_conts[1] for nid in ("#413 [", "#415 [", "#414 ["))
+        assert "<mem" not in seen_conts[1]
+        # Seg 3: duplicate [walk #412] deduped cleanly once and stopped looping
+        assert "(I already pulled that memory earlier — skipping duplicate lookup.)" in seen_conts[2]
+        assert "Using expand/contract migration." in full_c
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_proxy_async_background_scan_does_not_block_stream(tmp_path: pathlib.Path, monkeypatch: Any) -> None:
+    """Slow subconscious scans run concurrently with streamed tokens instead of stalling every clause."""
+    import asyncio
+    from callosa.gui_server import create_demo_brain
+    from callosa.monitor import SubconsciousMonitor
+    from callosa.proxy import OpenAICognitiveProxy, reset_session_dedup_cache
+
+    reset_session_dedup_cache()
+    scan_calls = 0
+    orig_scan = SubconsciousMonitor.scan_clause
+
+    async def _slow_scan(self, clause, wm):
+        nonlocal scan_calls
+        scan_calls += 1
+        await asyncio.sleep(0.15)
+        return await orig_scan(self, clause, wm)
+
+    monkeypatch.setattr(SubconsciousMonitor, "scan_clause", _slow_scan)
+
+    class _MultiClauseHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            has_prefix = any(m.get("prefix") for m in msgs)
+
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(obj: dict[str, Any]) -> None:
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if has_prefix:
+                emit({"id": "bg1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "Done safely."}, "finish_reason": "stop"}]})
+            else:
+                for i in range(6):
+                    emit({"id": "bg1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"reasoning_content": f"Step {i} checking normal application behavior and reviewing the routine schema plan carefully. "}, "finish_reason": None}]})
+                    time.sleep(0.01)
+                emit({"id": "bg1", "object": "chat.completion.chunk", "created": 1, "model": "qwen", "choices": [{"index": 0, "delta": {"content": "All done."}, "finish_reason": "stop"}]})
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _MultiClauseHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    db_file = tmp_path / "demo.db"
+    create_demo_brain(str(db_file))
+    cfg = CallosaConfig()
+    cfg.locira.backend = "sqlite"
+    cfg.locira.enable_telemetry = False
+    cfg.monitor.min_clause_tokens = 8
+    cfg.gate.thresholds["tau_amyg"] = 99.0
+    cfg.gate.thresholds["tau_neocortex"] = 99.0
+    cfg.transport.mode = "universal_api"
+    cfg.transport.endpoint = f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions"
+
+    async def _run() -> float:
+        p3 = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_file)],
+            traces_dir=tmp_path / "traces",
+        )
+        t0 = time.perf_counter()
+        async for _ in p3.stream_chat_completion(
+            {"model": "qwen", "stream": True, "messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "Check schema"}]}
+        ):
+            pass
+        return time.perf_counter() - t0
+
+    try:
+        elapsed = asyncio.run(_run())
+        assert scan_calls >= 1
+        # 6 clauses at 150ms each synchronously would be >= 0.90s; non-blocking + 1-slot coalescing finishes fast.
+        assert elapsed < 0.55, f"Expected non-blocking scan <0.55s, got {elapsed:.3f}s (calls={scan_calls})"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_varied_inner_voice_leads_and_zero_boilerplate_cue() -> None:
+    from callosa.models import MemoryItem
+    from callosa.prompts import build_system_prompt, get_inner_voice_header
+    from callosa.proxy import _detect_newly_completed_verb, _strip_injected_memory_blocks
+    from callosa.verbs import format_intuition_inner_voice, format_mem_inner_voice
+
+    leads = set()
+    for iid in range(13360, 13366):
+        item = MemoryItem(
+            id=iid,
+            brain="permanent",
+            region="amygdala",
+            title="Verify recovered round keys",
+            content="Always test against independent known plaintext-ciphertext pairs before accepting a key candidate.",
+            trust_score=0.95,
+            stage="graduated",
+        )
+        thought, cue = format_intuition_inner_voice(item, max_tokens=150, has_links=True)
+        assert cue == ""
+        assert "\n" not in thought
+        assert f"(related notes: [walk #{iid}])." in thought
+        stripped = _strip_injected_memory_blocks(thought)
+        assert "[walk #" not in stripped
+        assert _detect_newly_completed_verb(thought, f"#{iid}]).") is None
+        leads.add(thought.split(f"(#{iid}):", 1)[0])
+
+    assert len(leads) == 6
+    sys_prompt = build_system_prompt(3, injection_style="inner_voice", inner_voice_prompt_mode="standard")
+    assert get_inner_voice_header("standard") in sys_prompt
+    assert "Wait — I remember" not in sys_prompt
+
+    dedup_blk, dedup_cue = format_mem_inner_voice("dedup", [], note="dedup")
+    assert "skipping duplicate" in dedup_blk and dedup_cue == ""
+
+
+def test_walk_inner_voice_uncaps_full_root_memory() -> None:
+    from callosa.models import MemoryItem
+    from callosa.verbs import format_mem_inner_voice
+
+    long_tail = "FINAL_UNTRUNCATED_SENTINEL_991827"
+    root = MemoryItem(
+        id=412,
+        brain="permanent",
+        region="amygdala",
+        title="Long runbook root",
+        content=("Detail sentence describing exact verification invariants. " * 55) + long_tail,
+    )
+    assert len(root.content) > 3000
+    neighbor = MemoryItem(
+        id=415,
+        brain="permanent",
+        region="neocortex",
+        title="Paired playbook",
+        content=("Step to execute cleanly and verify output. " * 16) + "NEIGHBOR_TAIL_OK",
+    )
+    mem_blk, mem_cue = format_mem_inner_voice("walk", [root, neighbor], note="walk from #412 (2 hops)", max_tokens=600)
+    assert mem_cue == ""
+    assert long_tail in mem_blk
+    assert "NEIGHBOR_TAIL_OK" in mem_blk
+
+
+def test_detect_newly_completed_verb_no_400_char_window_clipping() -> None:
+    from callosa.proxy import _detect_newly_completed_verb
+
+    historical = (
+        "Wait — I remember a note (#13362): summary... "
+        "(truncated; full note & linked memories via [walk #13363]). Now let me check. "
+    )
+    filler = "Checking round key differential propagation across all S-boxes and masks carefully. " * 8
+    assert len(filler) > 450
+
+    assert _detect_newly_completed_verb(historical + filler + "with attack(encrypt_fn", "encrypt_fn") is None
+    assert _detect_newly_completed_verb(historical + filler + "arr[0]", "]") is None
+
+
+def test_detect_newly_completed_verb_ignores_unclosed_backtick_and_triggers_genuine_walk() -> None:
+    from callosa.proxy import _detect_newly_completed_verb
+
+    assert _detect_newly_completed_verb("Never write syntax `[walk #1361]", "]") is None
+    assert _detect_newly_completed_verb("Never write syntax `[walk #1361]`", "`") is None
+    assert _detect_newly_completed_verb("Look at ```\n[walk #1361]", "]") is None
+    assert _detect_newly_completed_verb("Let me check [walk #412]", "#412]") == "[walk #412]"
+    assert _detect_newly_completed_verb('Searching now [recall "cython numpy headers"]', '"]') == '[recall "cython numpy headers"]'
+
+
+def test_code_context_tracker_fences_heredocs_and_non_triggers() -> None:
+    from callosa.monitor import CodeContextTracker, is_in_code_context
+
+    tr = CodeContextTracker()
+    assert not tr.feed("Analyzing the batching problem carefully.\n")
+    assert tr.feed("```python\nx = 1\n")
+    assert tr.in_code
+    assert tr.feed("for i in range(10):\n    print(i)\n")
+    assert not tr.feed("```\nNow back to prose.\n")
+
+    # Partial opening fence on current incomplete line locks immediately
+    assert is_in_code_context("Draft:\n```python\nprint('hi")
+    # Same-line inline code fence must NOT lock
+    assert not is_in_code_context("Mentioning ```inline``` in prose. ")
+    # Shell heredoc locks until matching delimiter line
+    assert is_in_code_context("Run:\npython3 - <<'PY'\nimport json\nprint(1)\n")
+    assert not is_in_code_context("Run:\npython3 - <<'PY'\nimport json\nPY\nDone.\n")
+    assert is_in_code_context("cat <<EOF\nhello world\n")
+    assert not is_in_code_context("cat <<EOF\nhello world\nEOF\nFinished.\n")
+    # C++ stream / bitshifts must NOT lock
+    assert not is_in_code_context("Check std::cout << x and mask = 1 << n for overflow.\n")
+
+
+def test_is_code_like_clause_and_safe_injection_boundary() -> None:
+    from callosa.monitor import at_safe_injection_boundary, is_code_like_clause
+
+    py_snippet = (
+        "4e} (threshold 2.7e8)\n"
+        "print(f'Union of shapes: {\n"
+        "    for (S,G), rs in sorted(groups.items()):\n"
+        "        bid += 1\n"
+    )
+    assert is_code_like_clause(py_snippet)
+    assert is_code_like_clause("def make_plan(reqs, shape_s):")
+    assert not is_code_like_clause(
+        "Next I will run ALTER TABLE users DROP COLUMN legacy_token directly in production."
+    )
+    assert not is_code_like_clause(
+        "I should check align(prompt_len, 64) in cost_model.py."
+    )
+    assert not is_code_like_clause(
+        "- First check the prompt length alignment\n- Then verify the decode cost formula"
+    )
+
+    # Safe boundaries: English contractions allowed; mid-word / unclosed delims / code lines rejected
+    assert at_safe_injection_boundary("I'll verify the batch sizes and don't skip padding checks.")
+    assert at_safe_injection_boundary("Ready to move forward.\n\n")
+    assert at_safe_injection_boundary("Moving to next thought line\n", allow_newline_fallback=True)
+    assert not at_safe_injection_boundary("Moving to next thought line\n", allow_newline_fallback=False)
+    assert not at_safe_injection_boundary("for (S,G), rs in sorted(groups.i")
+    assert not at_safe_injection_boundary("print(f'Union of shapes: {")
+    assert not at_safe_injection_boundary("Checking `some_unclosed_code.")
+    assert not at_safe_injection_boundary("x = foo(bar, baz);")
+    assert not at_safe_injection_boundary("Wait (still open paren.")
+
+
+def test_proxy_skips_mid_code_fence_and_defers_to_prose_boundary(tmp_path: pathlib.Path) -> None:
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy
+
+    events: list[dict[str, Any]] = []
+    db_path = tmp_path / ".locira" / "demo_memory.db"
+    create_demo_brain(str(db_path))
+
+    class _FenceUpstreamHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            seen_prefix = any(m.get("prefix") for m in msgs)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(reasoning: str = "", content: str = "", finish: str | None = None) -> None:
+                delta: dict[str, Any] = {}
+                if reasoning:
+                    delta["reasoning_content"] = reasoning
+                if content:
+                    delta["content"] = content
+                obj = {
+                    "id": "cfence",
+                    "object": "chat.completion.chunk",
+                    "created": 1,
+                    "model": "qwen4-test-model",
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+                }
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if seen_prefix:
+                emit(reasoning="Reconciled cleanly after prose boundary.")
+                emit(content="Safe plan.", finish="stop")
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+                return
+
+            # 1) Trigger terms inside an open fenced code block MUST NOT trigger a scan/intuition.
+            emit(
+                reasoning=(
+                    "Drafting script:\n```sql\n"
+                    "ALTER TABLE users DROP COLUMN legacy_token;\n"
+                    "ALTER TABLE users DROP COLUMN legacy_token;\n"
+                    "```\n"
+                )
+            )
+            time.sleep(0.05)
+            # 2) Same trigger terms in natural prose ending on a sentence boundary MUST fire.
+            emit(reasoning="Next I will run ALTER TABLE users DROP COLUMN legacy_token directly in production.")
+            time.sleep(0.15)
+            emit(content="Naive fallback", finish="stop")
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _FenceUpstreamHandler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        cfg = CallosaConfig()
+        cfg.locira.backend = "sqlite"
+        cfg.locira.enable_telemetry = False
+        cfg.transport.mode = "openai"
+        cfg.monitor.min_clause_tokens = 6
+        cfg.gate.cooldown_tokens = 0
+        cfg.gate.thresholds["tau_amyg"] = 0.25
+        cfg.gate.thresholds["tau_neocortex"] = 0.25
+        cfg.proxy.echo_inner_voice_downstream = False
+        proxy = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project", "permanent"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_path)],
+            traces_dir=tmp_path / "traces",
+            on_event=events.append,
+        )
+
+        async def _run() -> None:
+            chunks = []
+            async for ch in proxy.stream_chat_completion(
+                {
+                    "model": "qwen4-test-model",
+                    "stream": True,
+                    "messages": [{"role": "user", "content": "Help migrate users legacy_token safely."}],
+                },
+                profile="test",
+            ):
+                chunks.append(ch)
+            assert chunks
+
+        asyncio.run(_run())
+        scans = [e for e in events if e.get("type") == "subconscious_scan"]
+        assert scans, "Expected prose clause after code fence to be scanned"
+        assert all("```sql" not in (s.get("clause") or "") for s in scans)
+        assert all(";" not in (s.get("clause") or "") for s in scans)
+        completes = [e for e in events if e.get("type") == "proxy_request_complete"]
+        assert len(completes) == 1
+        assert completes[0]["intuitions"] >= 1
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_proxy_aborted_stream_flushes_partial_metrics(tmp_path: pathlib.Path) -> None:
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy
+
+    events: list[dict[str, Any]] = []
+    db_path = tmp_path / ".locira" / "demo_memory.db"
+    create_demo_brain(str(db_path))
+
+    class _LongStreamHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = json.loads(self.rfile.read(length).decode("utf-8"))
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            for i in range(6):
+                obj = {
+                    "id": "cabort",
+                    "object": "chat.completion.chunk",
+                    "created": 1,
+                    "model": "qwen4-test-model",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {
+                                "reasoning_content": (
+                                    f"Step {i}: I will run ALTER TABLE users DROP COLUMN legacy_token directly in production. "
+                                )
+                            },
+                            "finish_reason": None,
+                        }
+                    ],
+                }
+                try:
+                    self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                    self.wfile.flush()
+                except OSError:
+                    break
+                time.sleep(0.05)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _LongStreamHandler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        cfg = CallosaConfig()
+        cfg.locira.backend = "sqlite"
+        cfg.locira.enable_telemetry = False
+        cfg.transport.mode = "openai"
+        cfg.monitor.min_clause_tokens = 6
+        cfg.gate.cooldown_tokens = 0
+        cfg.gate.thresholds["tau_amyg"] = 0.25
+        cfg.proxy.echo_inner_voice_downstream = False
+        proxy = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project", "permanent"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_path)],
+            traces_dir=tmp_path / "traces",
+            on_event=events.append,
+        )
+
+        async def _run_abort() -> None:
+            gen = proxy.stream_chat_completion(
+                {
+                    "model": "qwen4-test-model",
+                    "stream": True,
+                    "messages": [{"role": "user", "content": "Help migrate users legacy_token safely."}],
+                },
+                profile="test",
+            )
+            seen = 0
+            try:
+                async for _ch in gen:
+                    seen += 1
+                    if seen >= 2:
+                        break
+            finally:
+                await gen.aclose()
+
+        asyncio.run(_run_abort())
+        completes = [e for e in events if e.get("type") == "proxy_request_complete"]
+        assert len(completes) == 1
+        assert completes[0]["finish_reason"] == "aborted"
+        assert completes[0]["aborted"] is True
+        assert completes[0]["reasoning_tokens"] > 0
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_proxy_defers_injection_until_sentence_boundary(tmp_path: pathlib.Path) -> None:
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy
+
+    events: list[dict[str, Any]] = []
+    db_path = tmp_path / ".locira" / "demo_memory.db"
+    create_demo_brain(str(db_path))
+
+    class _MidWordHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            prefix_msg = next((m for m in reversed(msgs) if m.get("prefix") and m.get("reasoning_content")), None)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(reasoning: str = "", content: str = "", finish: str | None = None) -> None:
+                delta: dict[str, Any] = {}
+                if reasoning:
+                    delta["reasoning_content"] = reasoning
+                if content:
+                    delta["content"] = content
+                obj = {
+                    "id": "cdefer",
+                    "object": "chat.completion.chunk",
+                    "created": 1,
+                    "model": "qwen4-test-model",
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+                }
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if prefix_msg:
+                seen_prefixes.append(str(prefix_msg["reasoning_content"]))
+                emit(reasoning="Applied #412 safely.")
+                emit(content="Done.", finish="stop")
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+                return
+
+            emit(reasoning="I will run ALTER TABLE users DROP COLUMN legacy_token directly in production. ")
+            emit(reasoning="Now continuing mid-sentence ")
+            time.sleep(0.15)
+            emit(reasoning="with more unfinished words")
+            time.sleep(0.05)
+            emit(reasoning=" until sentence ends.")
+            time.sleep(0.05)
+            emit(content="Fallback.", finish="stop")
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    seen_prefixes: list[str] = []
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _MidWordHandler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        cfg = CallosaConfig()
+        cfg.locira.backend = "sqlite"
+        cfg.locira.enable_telemetry = False
+        cfg.transport.mode = "openai"
+        cfg.monitor.min_clause_tokens = 6
+        cfg.gate.cooldown_tokens = 0
+        cfg.gate.thresholds["tau_amyg"] = 0.25
+        cfg.gate.thresholds["tau_neocortex"] = 0.25
+        cfg.proxy.echo_inner_voice_downstream = False
+        proxy = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project", "permanent"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_path)],
+            traces_dir=tmp_path / "traces",
+            on_event=events.append,
+        )
+
+        async def _run() -> None:
+            async for _ch in proxy.stream_chat_completion(
+                {
+                    "model": "qwen4-test-model",
+                    "stream": True,
+                    "messages": [{"role": "user", "content": "Help migrate users legacy_token safely."}],
+                },
+                profile="test",
+            ):
+                pass
+
+        asyncio.run(_run())
+        assert seen_prefixes, "Expected deferred intuition to fire at sentence boundary"
+        before_inject = seen_prefixes[0].split("\n\n", 1)[0]
+        assert before_inject.endswith("until sentence ends."), f"Expected injection after sentence end, got: {before_inject[-80:]!r}"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_gate_concept_and_content_similarity_dedup_preserves_distinct_domain_notes() -> None:
+    from callosa.config import GateConfig
+    from callosa.gate import MetacognitiveGate
+    from callosa.models import Candidate, MemoryItem
+    from callosa.working_memory import WorkingMemory
+
+    gcfg = GateConfig(cooldown_tokens=0, max_subconscious_interrupts=6)
+    gcfg.thresholds["tau_amyg"] = 0.72
+    gate = MetacognitiveGate(gcfg)
+    wm = WorkingMemory.from_prompt("debug file parser and feistel rounds", mounted_brains=["permanent"])
+
+    base_eof = MemoryItem(
+        id=3687,
+        brain="permanent",
+        region="amygdala",
+        title="Missing newline at EOF silently drops last assignment",
+        content="TRIGGER: Generating config output without appending a trailing newline character. FAILURE: Last line assignment is silently dropped by parser. FIX: Always append a single trailing newline character at EOF.",
+        trust_score=0.95,
+        stage="graduated",
+    )
+    dup_4095 = MemoryItem(
+        id=4095,
+        brain="permanent",
+        region="amygdala",
+        title="Missing newline at EOF swallows trailing argument",
+        content="TRIGGER: Writing script output lacking trailing newline character. FAILURE: Final argument gets swallowed silently. FIX: Append a single trailing newline character at EOF.",
+        trust_score=0.95,
+        stage="graduated",
+    )
+    dup_713 = MemoryItem(
+        id=713,
+        brain="permanent",
+        region="amygdala",
+        title="Missing trailing newline at end of file",
+        content="TRIGGER: Generating config or text output without appending a trailing newline character. FAILURE: Last line assignment is ignored by POSIX parser. FIX: Always append a single trailing newline character.",
+        trust_score=0.95,
+        stage="graduated",
+    )
+    dup_5367 = MemoryItem(
+        id=5367,
+        brain="permanent",
+        region="amygdala",
+        title="Linecache must append newline to every line",
+        content="TRIGGER: Generating config output without appending trailing newline character. FAILURE: Parser silently drops last assignment. FIX: Always append a single trailing newline character at EOF.",
+        trust_score=0.95,
+        stage="graduated",
+    )
+    feal_swap = MemoryItem(
+        id=13312,
+        brain="permanent",
+        region="amygdala",
+        title="Omitting the final left-right swap after the last Feistel round",
+        content="TRIGGER: Implementing the final round of a Feistel cipher. FAILURE: Ciphertext halves are inverted relative to reference decryption. FIX: Swap left and right halves after the final round before merging.",
+        trust_score=1.0,
+        stage="graduated",
+    )
+    feal_subkey = MemoryItem(
+        id=13314,
+        brain="permanent",
+        region="amygdala",
+        title="Reusing the same subkey for both halves in a Feistel round",
+        content="TRIGGER: Key schedule indexing inside round loop. FAILURE: Differential trails collapse because both halves absorb identical key material. FIX: Index distinct round subkeys per round.",
+        trust_score=1.0,
+        stage="graduated",
+    )
+
+    d1 = gate.evaluate([Candidate(item=base_eof, similarity=0.80)], wm, current_token_offset=100)
+    assert d1.fire and d1.winner and d1.winner.item.id == 3687
+
+    for dup in (dup_4095, dup_713, dup_5367):
+        d_dup = gate.evaluate([Candidate(item=dup, similarity=0.80)], wm, current_token_offset=200)
+        assert not d_dup.fire, f"Expected near-duplicate #{dup.id} ({dup.title!r}) to be suppressed"
+
+    df1 = gate.evaluate([Candidate(item=feal_swap, similarity=0.75)], wm, current_token_offset=300)
+    assert df1.fire and df1.winner and df1.winner.item.id == 13312
+    df2 = gate.evaluate([Candidate(item=feal_subkey, similarity=0.75)], wm, current_token_offset=400)
+    assert df2.fire and df2.winner and df2.winner.item.id == 13314
+
+
+def test_proxy_never_drops_tool_calls_or_resumes_after_length(tmp_path: pathlib.Path) -> None:
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy
+
+    db_path = tmp_path / ".locira" / "demo_memory.db"
+    create_demo_brain(str(db_path))
+
+    class _ToolAndLengthHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            user_txt = " ".join(str(m.get("content") or "") for m in msgs if m.get("role") == "user")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(delta: dict[str, Any], finish: str | None = None) -> None:
+                obj = {
+                    "id": "ctl",
+                    "object": "chat.completion.chunk",
+                    "created": 1,
+                    "model": "qwen4-test-model",
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+                }
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            emit({"reasoning_content": "I will run ALTER TABLE users DROP COLUMN legacy_token directly in production. "})
+            if "LENGTH_CASE" in user_txt:
+                emit({}, finish="length")
+            else:
+                emit(
+                    {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {"name": "terminal", "arguments": '{"command":"ls"}'},
+                            }
+                        ]
+                    },
+                    finish="tool_calls",
+                )
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _ToolAndLengthHandler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        events: list[dict[str, Any]] = []
+        cfg = CallosaConfig()
+        cfg.locira.backend = "sqlite"
+        cfg.locira.enable_telemetry = False
+        cfg.transport.mode = "openai"
+        cfg.monitor.min_clause_tokens = 6
+        cfg.gate.cooldown_tokens = 0
+        cfg.gate.thresholds["tau_amyg"] = 0.25
+        cfg.proxy.echo_inner_voice_downstream = False
+        proxy = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project", "permanent"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_path)],
+            traces_dir=tmp_path / "traces",
+            on_event=events.append,
+        )
+
+        async def _run_case(marker: str) -> list[dict[str, Any]]:
+            out = []
+            async for ch in proxy.stream_chat_completion(
+                {
+                    "model": "qwen4-test-model",
+                    "stream": True,
+                    "messages": [{"role": "user", "content": f"{marker}: migrate users legacy_token"}],
+                },
+                profile="test",
+            ):
+                out.append(ch)
+            return out
+
+        tc_chunks = asyncio.run(_run_case("TOOL_CASE"))
+        assert any((c.get("choices") or [{}])[0].get("delta", {}).get("tool_calls") for c in tc_chunks)
+        completes = [e for e in events if e.get("type") == "proxy_request_complete"]
+        assert completes[-1]["intuitions"] == 0
+        assert completes[-1]["prefix_resumes"] == 0
+
+        asyncio.run(_run_case("LENGTH_CASE"))
+        completes = [e for e in events if e.get("type") == "proxy_request_complete"]
+        assert completes[-1]["finish_reason"] == "length"
+        assert completes[-1]["intuitions"] == 0
+        assert completes[-1]["prefix_resumes"] == 0
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_session_dedup_persists_across_compaction_and_length_retry_and_skips_summarizer(
+    tmp_path: pathlib.Path,
+) -> None:
+    import asyncio
+    from callosa.proxy import OpenAICognitiveProxy, reset_session_dedup_cache
+
+    reset_session_dedup_cache()
+    db_path = tmp_path / ".locira" / "demo_memory.db"
+    create_demo_brain(str(db_path))
+    mode_ref = {"finish": "stop"}
+
+    class _CompactionHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            msgs = req.get("messages") or []
+            seen_prefix = any(m.get("prefix") for m in msgs)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(reasoning: str = "", content: str = "", finish: str | None = None) -> None:
+                delta: dict[str, Any] = {}
+                if reasoning:
+                    delta["reasoning_content"] = reasoning
+                if content:
+                    delta["content"] = content
+                obj = {
+                    "id": "ccmp",
+                    "object": "chat.completion.chunk",
+                    "created": 1,
+                    "model": "qwen4-test-model",
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+                }
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+            if seen_prefix:
+                emit(reasoning="Acknowledged.", content="Safe answer.", finish=mode_ref["finish"])
+            else:
+                emit(reasoning="Next I will run ALTER TABLE users DROP COLUMN legacy_token directly in production.")
+                time.sleep(0.15)
+                emit(content="Done.", finish=mode_ref["finish"])
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _CompactionHandler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        events: list[dict[str, Any]] = []
+        cfg = CallosaConfig()
+        cfg.locira.backend = "sqlite"
+        cfg.locira.enable_telemetry = False
+        cfg.transport.mode = "openai"
+        cfg.monitor.min_clause_tokens = 6
+        cfg.gate.cooldown_tokens = 0
+        cfg.gate.thresholds["tau_amyg"] = 0.25
+        cfg.gate.thresholds["tau_neocortex"] = 0.25
+        cfg.proxy.echo_inner_voice_downstream = False
+        proxy = OpenAICognitiveProxy(
+            config=cfg,
+            mounted_brains=["project", "permanent"],
+            arm=3,
+            upstream_base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            db_paths=[str(db_path)],
+            traces_dir=tmp_path / "traces",
+            on_event=events.append,
+        )
+
+        async def _call(msgs: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+            body: dict[str, Any] = {"model": "qwen4-test-model", "stream": True, "messages": msgs}
+            if tools is not None:
+                body["tools"] = tools
+            async for _ in proxy.stream_chat_completion(body, profile="test"):
+                pass
+            return [e for e in events if e.get("type") == "proxy_request_complete"][-1]
+
+        sys_msg = {"role": "system", "content": "STABLE_TASK_SYSTEM_PROMPT"}
+        u1 = {"role": "user", "content": "Help migrate users legacy_token safely."}
+
+        # 1) Turn 1 fires #412 and finishes with "stop"
+        c1 = asyncio.run(_call([sys_msg, u1]))
+        assert c1["intuitions"] >= 1
+
+        # 2) Post-compaction request MUST inherit session dedup and NOT re-fire #412
+        compacted = {"role": "user", "content": "[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary: migrate users legacy_token."}
+        c2 = asyncio.run(_call([sys_msg, compacted]))
+        assert c2["intuitions"] == 0
+
+        # 3) Compaction summarizer helper (no tools, asks to summarize conversation) MUST skip subconscious scans
+        summarizer_sys = {"role": "system", "content": "You produce a concise context compaction summary."}
+        c3 = asyncio.run(_call([summarizer_sys, {"role": "user", "content": "Please summarize the conversation history."}], tools=None))
+        assert c3["scans"] == 0 and c3["intuitions"] == 0
+
+        # 4) Fresh Turn 1 after normal "stop" resets and fires again; when it ends on "length", immediate retry preserves dedup
+        mode_ref["finish"] = "length"
+        c4 = asyncio.run(_call([sys_msg, u1]))
+        assert c4["intuitions"] >= 1
+        mode_ref["finish"] = "stop"
+        c5 = asyncio.run(_call([sys_msg, u1]))
+        assert c5["intuitions"] == 0
+
+        # 5) Fresh Turn 1 after normal "stop" resets cleanly again
+        c6 = asyncio.run(_call([sys_msg, u1]))
+        assert c6["intuitions"] >= 1
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_default_toml_loads_promoted_a6_defaults() -> None:
+    repo_default = pathlib.Path(__file__).resolve().parent.parent / "configs" / "default.toml"
+    cfg = CallosaConfig.load(repo_default)
+    assert cfg.monitor.min_clause_tokens == 24
+    assert cfg.monitor.max_window_tokens == 40
+    assert cfg.gate.cooldown_tokens == 150
+    assert cfg.gate.max_subconscious_interrupts == 6
+    assert cfg.gate.max_session_interrupts == 0
+    assert cfg.gate.whisper_max_tokens == 320
+    assert cfg.gate.thresholds["tau_amyg"] == 0.80
+    assert cfg.gate.thresholds["tau_neocortex"] == 0.54
+    assert cfg.verbs.max_conscious_calls == 4
+    assert cfg.verbs.mem_max_tokens == 1200
+    assert cfg.proxy.injection_style == "inner_voice"
+    assert cfg.proxy.inner_voice_prompt_mode == "standard"
+    assert cfg.proxy.echo_inner_voice_downstream is False
+    assert cfg.proxy.enable_upfront_in_proxy is False
+    assert cfg.proxy.cache_prompt is True
+
+
 

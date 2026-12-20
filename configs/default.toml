@@ -9,14 +9,15 @@ upfront_top_k = 4
 subconscious_top_k = 6
 
 [monitor]
-min_clause_tokens = 12
-max_window_tokens = 32
+min_clause_tokens = 24
+max_window_tokens = 40
 max_entity_anchors = 4
 
 [gate]
-cooldown_tokens = 48
-max_subconscious_interrupts = 4
-whisper_max_tokens = 180
+cooldown_tokens = 150
+max_subconscious_interrupts = 6
+max_session_interrupts = 0
+whisper_max_tokens = 320
 conflict_boost = 1.25
 title_overlap_threshold = 0.45
 
@@ -30,19 +31,19 @@ occipital = 0.85
 hippocampus = 0.75
 
 [gate.thresholds]
-tau_amyg = 0.68
+tau_amyg = 0.80
 tau_conflict = 0.74
 tau_pfc = 0.76
 tau_play = 0.78
-tau_neocortex = 0.80
+tau_neocortex = 0.54
 tau_bridge = 0.82
 tau_hipp = 0.88
 
 [verbs]
-max_conscious_calls = 8
+max_conscious_calls = 4
 local_timeout_ms = 50
 http_timeout_ms = 250
-mem_max_tokens = 220
+mem_max_tokens = 1200
 small_model_safe = false
 
 [transport]
@@ -52,3 +53,13 @@ endpoint = "http://127.0.0.1:8080/v1/completions"
 model = "local"
 max_tokens = 4096
 temperature = 0.2
+
+[proxy]
+continuation_mode = "auto"
+cache_prompt = true
+enable_upfront_in_proxy = false
+hide_injected_xml_downstream = true
+injection_style = "inner_voice"
+inner_voice_prompt_mode = "standard"
+echo_inner_voice_downstream = false
+intercept_completions = true

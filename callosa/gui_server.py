@@ -186,6 +186,8 @@ def config_to_toml(cfg: CallosaConfig) -> str:
     lines.append(f"cache_prompt = {'true' if cfg.proxy.cache_prompt else 'false'}")
     lines.append(f"enable_upfront_in_proxy = {'true' if cfg.proxy.enable_upfront_in_proxy else 'false'}")
     lines.append(f"hide_injected_xml_downstream = {'true' if cfg.proxy.hide_injected_xml_downstream else 'false'}")
+    lines.append(f"injection_style = {_toml_str(cfg.proxy.injection_style)}")
+    lines.append(f"echo_inner_voice_downstream = {'true' if cfg.proxy.echo_inner_voice_downstream else 'false'}")
     lines.append(f"intercept_completions = {'true' if cfg.proxy.intercept_completions else 'false'}")
     lines.append("")
     return "\n".join(lines)

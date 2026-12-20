@@ -339,3 +339,115 @@ async def test_live_locira_end_to_end_integration(live_locira_env, tmp_path: pat
     assert fail_fb[0]["local_adoption"] == "adopted"
     assert fail_fb[0]["mastery_action"] == "adopted_but_episode_failed_no_decay"
     assert fail_fb[0]["mcp_reported"] is False
+
+
+def test_targeted_sqlite_walk_native_locira_schema_include_root(tmp_path: pathlib.Path) -> None:
+    """_targeted_sqlite_walk supports Locira's real items+edges schema and returns root + weight-sorted neighbors."""
+    import sqlite3
+
+    db_path = tmp_path / "permanent" / "brain.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(db_path))
+    con.executescript(
+        """
+        CREATE TABLE items (
+            id INTEGER PRIMARY KEY,
+            brain_region TEXT,
+            kind TEXT,
+            origin TEXT,
+            title TEXT,
+            content TEXT,
+            trust_score REAL,
+            deleted_at TEXT,
+            quarantined INTEGER DEFAULT 0
+        );
+        CREATE TABLE lessons (
+            item_id INTEGER PRIMARY KEY,
+            stage TEXT
+        );
+        CREATE TABLE edges (
+            src_id INTEGER,
+            rel TEXT,
+            dst_id INTEGER,
+            weight REAL,
+            valid_until TEXT
+        );
+        CREATE INDEX idx_edges_src ON edges(src_id, rel);
+        CREATE INDEX idx_edges_dst ON edges(dst_id, rel);
+        """
+    )
+    con.executemany(
+        "INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)",
+        [
+            (10, "amygdala", "warning", "user_explicit", "Root warning", "Full root content", 0.95),
+            (20, "neocortex", "playbook", "user_explicit", "Low weight neighbor", "Second neighbor", 0.85),
+            (30, "amygdala", "warning", "user_explicit", "High weight neighbor", "First neighbor", 0.90),
+            (40, "amygdala", "warning", "user_explicit", "Expired edge neighbor", "Should be skipped", 0.90),
+        ],
+    )
+    con.execute("INSERT INTO lessons VALUES (10, 'graduated')")
+    con.executemany(
+        "INSERT INTO edges VALUES (?, ?, ?, ?, ?)",
+        [
+            (10, "similar_to", 20, 0.50, None),
+            (30, "fixes", 10, 0.95, None),
+            (10, "similar_to", 40, 0.99, "2026-01-01"),
+        ],
+    )
+    con.commit()
+    con.close()
+
+    bridge = LociraBridge(LociraConfig(backend="sqlite", enable_telemetry=False), db_paths=[str(db_path)])
+    with_root = bridge._targeted_sqlite_walk(start_id=10, hops=1, include_root=True)
+    assert [it.id for it in with_root] == [10, 30, 20]
+    assert with_root[0].stage == "graduated"
+    assert with_root[0].content == "Full root content"
+
+    neighbors_only = bridge.walk(start_id=10, hops=1)
+    assert [it.id for it in neighbors_only] == [30, 20]
+
+
+def test_locira_bridge_has_neighbors_indexed(tmp_path: pathlib.Path) -> None:
+    from callosa.locira_bridge import init_sqlite_brain
+    from callosa.models import MemoryItem
+
+    # 1. Native Locira schema (items + edges with valid_until)
+    native_db = tmp_path / "native.db"
+    con = sqlite3.connect(str(native_db))
+    con.executescript(
+        """
+        CREATE TABLE items (id INTEGER PRIMARY KEY, brain_region TEXT, kind TEXT, origin TEXT, title TEXT, content TEXT, trust_score REAL, deleted_at TEXT, quarantined INTEGER DEFAULT 0);
+        CREATE TABLE edges (src_id INTEGER, rel TEXT, dst_id INTEGER, weight REAL, valid_until TEXT);
+        """
+    )
+    con.executemany(
+        "INSERT INTO edges VALUES (?, ?, ?, ?, ?)",
+        [
+            (1, "fixes", 2, 1.0, None),
+            (3, "similar_to", 4, 0.8, "2026-01-01"),
+        ],
+    )
+    con.commit()
+    con.close()
+    b_native = LociraBridge(LociraConfig(backend="sqlite", enable_telemetry=False), db_paths=[str(native_db)])
+    assert b_native.has_neighbors(1) is True
+    assert b_native.has_neighbors(2) is True
+    assert b_native.has_neighbors(3) is False  # expired edge only
+    assert b_native.has_neighbors(99) is False
+
+    # 2. Callosa demo schema (memories + edges without valid_until)
+    demo_db = tmp_path / "demo.db"
+    init_sqlite_brain(
+        demo_db,
+        [
+            MemoryItem(id=10, brain="project", region="amygdala", title="A", content="a"),
+            MemoryItem(id=11, brain="project", region="neocortex", title="B", content="b"),
+            MemoryItem(id=12, brain="project", region="pfc", title="C", content="c"),
+        ],
+        edges=[(10, "fixes", 11)],
+    )
+    b_demo = LociraBridge(LociraConfig(backend="sqlite", enable_telemetry=False), db_paths=[str(demo_db)])
+    assert b_demo.has_neighbors(10) is True
+    assert b_demo.has_neighbors(11) is True
+    assert b_demo.has_neighbors(12) is False
+

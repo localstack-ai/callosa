@@ -25,8 +25,9 @@ class MonitorConfig(BaseModel):
 
 class GateConfig(BaseModel):
     cooldown_tokens: int = 48
-    max_subconscious_interrupts: int = 4
-    whisper_max_tokens: int = 180
+    max_subconscious_interrupts: int = 6
+    max_session_interrupts: int = 0
+    whisper_max_tokens: int = 320
     conflict_boost: float = 1.25
     title_overlap_threshold: float = 0.45
     region_priority: dict[str, float] = Field(
@@ -54,10 +55,10 @@ class GateConfig(BaseModel):
 
 
 class VerbsConfig(BaseModel):
-    max_conscious_calls: int = 8
+    max_conscious_calls: int = 4
     local_timeout_ms: int = 50
     http_timeout_ms: int = 250
-    mem_max_tokens: int = 220
+    mem_max_tokens: int = 1200
     small_model_safe: bool = False
 
 
@@ -76,6 +77,9 @@ class ProxyConfig(BaseModel):
     cache_prompt: bool = True
     enable_upfront_in_proxy: bool = False
     hide_injected_xml_downstream: bool = True
+    injection_style: str = "inner_voice"  # "inner_voice" | "xml"
+    inner_voice_prompt_mode: str = "standard"  # "standard" | "seamless" | "action_first"
+    echo_inner_voice_downstream: bool = False
     intercept_completions: bool = True
 
 
