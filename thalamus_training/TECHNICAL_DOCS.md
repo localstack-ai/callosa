@@ -2,7 +2,7 @@
 
 ## 1. System Architecture
 
-The training pipeline decouples **offline dataset synthesis** (Colab G4 96 GB running a 32B teacher in vLLM), **model training & quantized export** (Tracks 1, 2, and 3), and **CPU-only offline evaluation** (`eval_offline.py` on Ryzen 9 9950X). No local Switchgear GPUs are used during synthesis or training, and no live Callosa proxy code is modified until offline benchmarks are approved.
+The training pipeline decouples **offline dataset synthesis** (Colab G4 96 GB running a 32B teacher in vLLM), **model training & quantized export** (Tracks 1, 2, and 3), and **CPU-only offline evaluation** (`eval_offline.py` on Ryzen 9 9950X). No local GPUs are used during synthesis or training, and no live Callosa proxy code is modified until offline benchmarks are approved.
 
 ```mermaid
 flowchart LR

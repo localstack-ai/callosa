@@ -76,6 +76,25 @@ fn config_backwards_compat_and_neural_thalamus_preset() {
 }
 
 #[test]
+fn autodetect_thalamus_asset_prefers_explicit_dir() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let t1 = dir.path().join("tier1_nano_int8.zip");
+    let t2 = dir.path().join("qwen3-0.6b-Q8_0.gguf");
+    std::fs::write(&t1, b"stub-t1").expect("write t1");
+    std::fs::write(&t2, b"stub-t2").expect("write t2");
+
+    let found_t1 = AppConfig::autodetect_thalamus_asset_in(Some(dir.path()), "tier1_nano_int8.zip");
+    let found_t2 =
+        AppConfig::autodetect_thalamus_asset_in(Some(dir.path()), "qwen3-0.6b-Q8_0.gguf");
+    let missing =
+        AppConfig::autodetect_thalamus_asset_in(Some(dir.path()), "definitely_missing_asset.bin");
+
+    assert_eq!(found_t1.as_deref(), Some(t1.as_path()));
+    assert_eq!(found_t2.as_deref(), Some(t2.as_path()));
+    assert!(missing.is_none());
+}
+
+#[test]
 fn thalamus_formatting_literals_boilerplate_and_probs() {
     let t1 = format_tier1_input("goal", "clause", "amygdala", "title", "content");
     assert_eq!(t1, "TASK: goal | THINK: clause [SEP] MEM (amygdala): title — content");

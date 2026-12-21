@@ -421,7 +421,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <header class="hero">
     <div>
       <h1>Callosa Neural Thalamus — Multi-Model Benchmark Report</h1>
-      <p>Comprehensive live &amp; offline evaluation across <strong>Qwen4-35B-A3B-Unbound</strong>, <strong>Inkling-2-Mini-IQ4R</strong>, and <strong>Mistral-5-Nano-Uncensored</strong> (Switchgear), comparing Heuristic, Tier 1 INT8 ONNX, Track 2 GGUF (<code>Q4_K_M</code> &amp; <code>Q8_0</code>), and the Round 2/3 <strong>Hybrid Universal Gate</strong> (zero GPU VRAM used by Thalamus).</p>
+      <p>Comprehensive live &amp; offline evaluation across <strong>Qwen4-35B-A3B-Unbound</strong>, <strong>Inkling-2-Mini-IQ4R</strong>, and <strong>Mistral-5-Nano-Uncensored</strong> (local host), comparing Heuristic, Tier 1 INT8 ONNX, Track 2 GGUF (<code>Q4_K_M</code> &amp; <code>Q8_0</code>), and the Round 2/3 <strong>Hybrid Universal Gate</strong> (zero GPU VRAM used by Thalamus).</p>
       <div class="badges">
         <span class="badge good">0 Boilerplate Echoes (183+ runs)</span>
         <span class="badge accent">6/6 Forced-Distractor Resistance</span>

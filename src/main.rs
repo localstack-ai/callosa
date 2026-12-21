@@ -108,7 +108,7 @@ async fn main() {
 
 fn print_startup_banner(status: &callosa::state::StatusPayload) {
     println!();
-    println!("  Callosa v2.0 is running");
+    println!("  Callosa v2.1 is running");
     println!("  ----------------------------------------");
     println!("  GUI (Local)     : {}", status.urls.local_gui_url);
     if let Some(lan_gui) = &status.urls.lan_gui_url {

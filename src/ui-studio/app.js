@@ -1,5 +1,5 @@
 /* ============================================================
-   Callosa Studio — v2.0 frontend logic
+   Callosa Studio — v2.1 frontend logic
    Full behavioral parity with the classic UI (same /api/*
    contract and SSE stream), re-imagined as a sidebar app:
    view switching, activity filters, mini-feed, unread badge.

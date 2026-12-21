@@ -1,7 +1,7 @@
 """Live streaming end-to-end test of Tier 1 Neural Thalamus against Inkling-2-Mini-IQ4R.
 
 Strictly targets ONLY `http://127.0.0.1:8096/v1` (Inkling-2-Mini-IQ4R, single card).
-NEVER touches `:8097` (live Qwen4 benchmark) or `:8000` (Switchgear).
+NEVER touches `:8097` (live Qwen4 benchmark) or `:8000` (local router).
 Reads Locira memories strictly read-only (`?mode=ro`) from `bench_results/`.
 Saves full structured report to `thalamus_training/downloads/eval_inkling_live.json`.
 """

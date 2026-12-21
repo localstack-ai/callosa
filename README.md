@@ -126,7 +126,7 @@ You don't need to read a research paper to see the payoff. We tested Callosa `v2
 | **Intentionally bad distractor notes** | Risks derailing the AI | **`6 / 6` ignored** cleanly (`0` boilerplate header leaks) |
 | **Filter accuracy & speed** *(held-out CPU tests)* | `0.21–0.38` F1 (keyword gate) | **`2×–3.3×` more accurate** (`0.62–0.81` F1; `18 ms` fast CPU filter, `0` VRAM) |
 
-**Turn it on:** Open Callosa Studio (`/studio` → **Settings**), pick the **Neural Thalamus** preset, and point Tier 1 at `tier1_nano_int8.zip` (`174 MB`) and Tier 2 at `qwen3-0.6b-Q8_0.gguf` (`610 MB`). *(Tip: if you only run `Inkling-2-Mini`, lower the sensitivity thresholds to `0.35` / `0.20` for more frequent reminders.)*
+**Turn it on:** The [one-line installer](#1-install--run) sets everything up automatically. Already installed? Open Callosa Studio (`/studio` → **Settings**) and pick the **Neural Thalamus** preset — it auto-detects models saved in `~/.local/share/callosa/models/`. Download weights directly from the [`v2.1.0` GitHub Release](https://github.com/localstack-ai/callosa/releases/tag/v2.1.0). *(Tip: if you only run `Inkling-2-Mini`, lower the sensitivity thresholds to `0.35` / `0.20` for more frequent reminders.)*
 
 > Want the full numbers, per-model Round 1 → Round 2/3 breakdowns, and interactive charts? See [`BENCHMARK.md`](./BENCHMARK.md) and [`thalamus_training/reports/neural_thalamus_benchmark_report.html`](./thalamus_training/reports/neural_thalamus_benchmark_report.html).
 
@@ -164,13 +164,40 @@ You don't need to read a research paper to see the payoff. We tested Callosa `v2
 
 ## Quick Start
 
-### 1. Build & Run
+### 1. Install & Run
+
+**Option A — One-Line Install *(Recommended, Linux x86_64)*:**
 
 ```bash
-git clone https://github.com/localstack-ai/callosa.git
-cd callosa
-cargo run --release
+# Installs Callosa v2.1.0 + the fast 18 ms CPU memory filter (174 MB, 0 GPU VRAM)
+curl -fsSL https://raw.githubusercontent.com/localstack-ai/callosa/main/install.sh | bash
+callosa
 ```
+
+Want the optional `610 MB` CPU sentence writer (`Qwen3-0.6B Q8_0`) too?
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/localstack-ai/callosa/main/install.sh | bash -s -- --with-tier2
+```
+
+*(Skip model downloads with `--binary-only`. All downloads are SHA-256 verified against `SHA256SUMS.txt`, and existing configs are never overwritten.)*
+
+**Option B — Direct Download *(GitHub Releases)*:**
+
+Download prebuilt binaries and Neural Thalamus CPU models directly from [**Callosa `v2.1.0` Release**](https://github.com/localstack-ai/callosa/releases/tag/v2.1.0):
+- `callosa-v2.1.0-linux-x86_64` — standalone Rust binary
+- `tier1_nano_int8.zip` (`174 MB`) — fast `18 ms` CPU filter (`0` GPU VRAM)
+- `qwen3-0.6b-Q8_0.gguf` (`610 MB`) — optional CPU sentence writer
+- `SHA256SUMS.txt` — verify with `sha256sum -c --ignore-missing SHA256SUMS.txt`
+
+**Option C — Build from Source *(Linux, macOS, Windows)*:**
+
+```bash
+cargo install --git https://github.com/localstack-ai/callosa.git --tag v2.1.0 --locked
+callosa
+```
+
+*(Or `git clone https://github.com/localstack-ai/callosa.git && cd callosa && cargo run --release`.)*
 
 Callosa automatically:
 1. Binds `0.0.0.0:8790` (accessible locally and across your LAN).
@@ -248,6 +275,7 @@ All production source code lives strictly in `src/` (zero `#[cfg(test)]` blocks)
 
 ```text
 callosa/
+├── install.sh                  # One-line SHA-256 verified installer
 ├── Cargo.toml                  # Crate & binary manifest (`callosa` v2.1.0)
 ├── BENCHMARK.md                # OOD + 3-model Neural Thalamus benchmark report
 ├── assets/                     # Logo & UI screenshots

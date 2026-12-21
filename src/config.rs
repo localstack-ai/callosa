@@ -236,6 +236,38 @@ impl AppConfig {
         base.join("callosa-next").join("state.json")
     }
 
+    pub fn default_models_dir() -> PathBuf {
+        let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from(".local/share"));
+        base.join("callosa").join("models")
+    }
+
+    pub fn autodetect_thalamus_asset_in(extra_dir: Option<&Path>, filename: &str) -> Option<PathBuf> {
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(dir) = extra_dir {
+            candidates.push(dir.join(filename));
+        }
+        candidates.push(Self::default_models_dir().join(filename));
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(parent) = exe.parent() {
+                candidates.push(parent.join("models").join(filename));
+            }
+        }
+        candidates.push(PathBuf::from("models").join(filename));
+        candidates.push(
+            PathBuf::from("thalamus_training")
+                .join("downloads")
+                .join(filename),
+        );
+        candidates.into_iter().find(|p| p.is_file())
+    }
+
+    pub fn autodetect_thalamus_asset(filename: &str) -> Option<PathBuf> {
+        let env_dir = std::env::var_os("CALLOSA_MODELS_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        Self::autodetect_thalamus_asset_in(env_dir.as_deref(), filename)
+    }
+
     pub fn load_or_default(path: &Path) -> Self {
         let legacy = if path == Self::default_state_path() {
             Some(Self::legacy_state_path())
@@ -494,6 +526,18 @@ impl AppConfig {
                 self.thalamus.tier2_tau_inject = Some(0.35);
                 self.thalamus.loop_min_clause = 5;
                 self.thalamus.tier2_literal_fallback = true;
+                if self.thalamus.tier1_bundle_path.trim().is_empty() {
+                    if let Some(p) = Self::autodetect_thalamus_asset("tier1_nano_int8.zip") {
+                        self.thalamus.tier1_bundle_path = p.to_string_lossy().to_string();
+                    }
+                }
+                if self.thalamus.tier2_gguf_path.trim().is_empty()
+                    && self.thalamus.tier2_server_url.trim().is_empty()
+                {
+                    if let Some(p) = Self::autodetect_thalamus_asset("qwen3-0.6b-Q8_0.gguf") {
+                        self.thalamus.tier2_gguf_path = p.to_string_lossy().to_string();
+                    }
+                }
             }
             other => return Err(format!("Unknown preset: {other}")),
         }

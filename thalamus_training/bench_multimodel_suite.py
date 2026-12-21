@@ -1,6 +1,6 @@
 """Comprehensive 3-model synthetic Callosa + Neural Thalamus benchmark (Round 1).
 
-Tests sequentially (zero Switchgear thrashing, zero GPU VRAM used by Thalamus):
+Tests sequentially (zero local GPU thrashing, zero GPU VRAM used by Thalamus):
   1. Qwen4-35B-A3B-Unbound  (127.0.0.1:8097/v1)
   2. Inkling-2-Mini-IQ4R    (127.0.0.1:8096/v1)
   3. Mistral-5-Nano-Uncensored (127.0.0.1:8000/v1)
