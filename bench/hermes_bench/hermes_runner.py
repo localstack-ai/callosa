@@ -22,8 +22,14 @@ from bench.hermes_bench.models import BenchTask, TaskRunResult
 from bench.hermes_bench.suites import BenchmarkSuiteAdapter
 
 _DEFAULT_PLUGIN_CANDIDATES = [
-    pathlib.Path("/home/ai/Projects/Context engine/plugins/hermes/locira"),
-    pathlib.Path.home() / ".hermes" / "plugins" / "locira",
+    p
+    for p in (
+        pathlib.Path(os.environ["LOCIRA_HERMES_PLUGIN_DIR"])
+        if os.environ.get("LOCIRA_HERMES_PLUGIN_DIR")
+        else None,
+        pathlib.Path.home() / ".hermes" / "plugins" / "locira",
+    )
+    if p is not None
 ]
 
 

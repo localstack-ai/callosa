@@ -361,7 +361,7 @@ def _count_items_and_edges(db_path: pathlib.Path) -> tuple[int, int]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build a strictly blind domain-trained warm Locira brain.")
-    ap.add_argument("--source-brain", default="/home/ai/.locira-coding-core-v1")
+    ap.add_argument("--source-brain", default=str(pathlib.Path.home() / ".locira-coding-core-v1"))
     ap.add_argument("--output-dir", default="bench_results/tb2_20_domain_study")
     ap.add_argument("--endpoint", default="http://127.0.0.1:8000/v1")
     ap.add_argument("--model", default="Qwen4-35B-A3B-Unbound")
