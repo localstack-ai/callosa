@@ -750,6 +750,44 @@ impl LociraClient {
         }
     }
 
+    pub async fn top_linked_neighbor(&self, item_id: i64, brains: &[String]) -> Option<(String, String)> {
+        let target_brains = collect_target_brains(brains);
+        let res = tokio::time::timeout(Duration::from_millis(120), async {
+            for tb in &target_brains {
+                let (items, edges, _) = self.fetch_viewer_graph(tb.as_deref()).await;
+                let mut best: Option<(usize, &str, String)> = None;
+                for (src, rel, dst) in &edges {
+                    let nb_id = if *src == item_id {
+                        *dst
+                    } else if *dst == item_id {
+                        *src
+                    } else {
+                        continue;
+                    };
+                    if let Some(nb) = items.get(&nb_id) {
+                        let (prio, label) = match rel.to_ascii_lowercase().as_str() {
+                            "fixes" | "fixed_by" => (0, "linked fix"),
+                            "caused_by" | "causes" => (1, "root cause"),
+                            "contradicts" | "collides_at_limit" => (2, "conflicting rule"),
+                            "caveat_for" | "incompatible_parameterization" => (3, "caveat"),
+                            "supersedes" => (4, "updated rule"),
+                            _ => (5, "linked note"),
+                        };
+                        if best.as_ref().map(|b| prio < b.0).unwrap_or(true) {
+                            best = Some((prio, label, nb.title.clone()));
+                        }
+                    }
+                }
+                if let Some((_, label, title)) = best {
+                    return Some((label.to_string(), title));
+                }
+            }
+            None
+        })
+        .await;
+        res.ok().flatten()
+    }
+
     pub fn fire_telemetry(&self, event_type: &str, payload: Value) {
         if !self.enable_telemetry {
             return;

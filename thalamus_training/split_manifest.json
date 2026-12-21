@@ -1,0 +1,302 @@
+{
+  "seed": 20261220,
+  "seeds_file": "seeds.jsonl.gz",
+  "seeds_size_mb": 10.92,
+  "seeds_sha256": "3a9cb28c46441acb0a51be6538f9c13f6e27c1255570c8963aeee31d3dc4bc7f",
+  "total_records": 17518,
+  "split_boundaries": {
+    "train_tasks": [
+      "bn-fit-modify",
+      "build-cython-ext",
+      "chess-best-move",
+      "django__django-11885",
+      "django__django-12155",
+      "django__django-12325",
+      "django__django-12406",
+      "django__django-12713",
+      "dna-assembly",
+      "extract-moves-from-video",
+      "feal-differential-cryptanalysis",
+      "feal-linear-cryptanalysis",
+      "log-summary-date-ranges",
+      "portfolio-optimization",
+      "protein-assembly",
+      "train-fasttext",
+      "video-processing"
+    ],
+    "val_tasks": [
+      "cancel-async-tasks",
+      "constraints-scheduling",
+      "fix-code-vulnerability",
+      "llm-inference-batching-scheduler"
+    ],
+    "ood_test_tasks": [
+      "configure-git-webserver",
+      "mcmc-sampling-stan",
+      "model-extraction-relu-logits",
+      "sparql-university",
+      "sphinx-doc__sphinx-10673",
+      "sphinx-doc__sphinx-7590",
+      "sphinx-doc__sphinx-7748",
+      "sphinx-doc__sphinx-8035",
+      "sphinx-doc__sphinx-9461"
+    ],
+    "train_domains": [
+      "chemistry-core-v1",
+      "coding-core-v1",
+      "dfm-3dprint-v1",
+      "electronics-diy-v1",
+      "frontend-ui-v1"
+    ],
+    "val_domains": [
+      "cad-cadquery-v1"
+    ],
+    "ood_test_domains": [
+      "ham-rf-antenna-v1",
+      "machining-toolmaker-v1"
+    ]
+  },
+  "observed_tasks_by_split": {
+    "ood_test": [
+      "configure-git-webserver",
+      "mcmc-sampling-stan",
+      "model-extraction-relu-logits",
+      "sparql-university",
+      "sphinx-doc__sphinx-10673",
+      "sphinx-doc__sphinx-7590",
+      "sphinx-doc__sphinx-7748",
+      "sphinx-doc__sphinx-8035",
+      "sphinx-doc__sphinx-9461"
+    ],
+    "train": [
+      "bn-fit-modify",
+      "build-cython-ext",
+      "chess-best-move",
+      "django__django-11885",
+      "django__django-12155",
+      "django__django-12325",
+      "django__django-12406",
+      "django__django-12713",
+      "dna-assembly",
+      "extract-moves-from-video",
+      "feal-differential-cryptanalysis",
+      "feal-linear-cryptanalysis",
+      "log-summary-date-ranges",
+      "portfolio-optimization",
+      "protein-assembly",
+      "train-fasttext",
+      "video-processing"
+    ],
+    "val": [
+      "cancel-async-tasks",
+      "constraints-scheduling",
+      "fix-code-vulnerability",
+      "llm-inference-batching-scheduler"
+    ]
+  },
+  "counts_by_split_and_type": {
+    "ood_test": {
+      "trace_scan": 2792,
+      "brain_memory": 1200,
+      "graph_pair": 250
+    },
+    "train": {
+      "trace_scan": 4723,
+      "brain_memory": 5226,
+      "graph_pair": 1200
+    },
+    "val": {
+      "trace_scan": 1277,
+      "brain_memory": 600,
+      "graph_pair": 250
+    }
+  },
+  "trace_decisions_by_split": {
+    "ood_test": {
+      "below_tau": 2517,
+      "fired": 275
+    },
+    "train": {
+      "fired": 408,
+      "below_tau": 4315
+    },
+    "val": {
+      "below_tau": 1162,
+      "fired": 115
+    }
+  },
+  "ood_test_source_brains": {
+    "coding-core-v1": 1190,
+    "project": 78,
+    "permanent": 91,
+    "domain_warm_brain": 1433
+  },
+  "multi_brain_counts": {
+    "cad-cadquery-v1": 600,
+    "chemistry-core-v1": 1200,
+    "coding-core-v1": 1200,
+    "dfm-3dprint-v1": 490,
+    "electronics-diy-v1": 1200,
+    "frontend-ui-v1": 1200,
+    "ham-rf-antenna-v1": 600,
+    "machining-toolmaker-v1": 600
+  },
+  "graph_pair_counts": {
+    "train": 1200,
+    "val": 250,
+    "ood_test": 250
+  },
+  "anti_leakage": {
+    "ood_protected_hashes": 2165,
+    "ood_protected_titles": 2154,
+    "dropped_train_val_trace_scans": 3041,
+    "dropped_train_val_brain_mems": 64,
+    "hash_overlap_train_ood": 0,
+    "hash_overlap_val_ood": 0,
+    "task_overlap": 0,
+    "domain_overlap": 0
+  },
+  "trace_extraction_stats": {
+    "run_dirs_found": 17,
+    "trace_files_read": 2674,
+    "total_scan_events": 85634,
+    "candidate_scan_events": 67694,
+    "resolved_scan_events": 63185,
+    "unresolved_scan_events": 0,
+    "skipped_unassigned_task": 0,
+    "skipped_no_request_map": 4509,
+    "dedup_dropped": 2423,
+    "per_run": {
+      "hermes_coder_kv_smoke": {
+        "files": 35,
+        "scans": 995,
+        "candidate_scans": 487,
+        "resolved": 472,
+        "warm_brain": "coding-core-v1"
+      },
+      "hermes_smoke": {
+        "files": 43,
+        "scans": 302,
+        "candidate_scans": 119,
+        "resolved": 119,
+        "warm_brain": ""
+      },
+      "inkling_injection_test": {
+        "files": 39,
+        "scans": 1827,
+        "candidate_scans": 1808,
+        "resolved": 1808,
+        "warm_brain": ""
+      },
+      "inkling_prose_walk_test": {
+        "files": 44,
+        "scans": 1310,
+        "candidate_scans": 1227,
+        "resolved": 1227,
+        "warm_brain": ""
+      },
+      "swebench_mini_10_coder": {
+        "files": 173,
+        "scans": 6951,
+        "candidate_scans": 2624,
+        "resolved": 2575,
+        "warm_brain": "coding-core-v1"
+      },
+      "swebench_mini_10_coder_v2": {
+        "files": 220,
+        "scans": 4473,
+        "candidate_scans": 3840,
+        "resolved": 2930,
+        "warm_brain": "coding-core-v1"
+      },
+      "swebench_mini_10_coder_v3": {
+        "files": 237,
+        "scans": 3125,
+        "candidate_scans": 2824,
+        "resolved": 2823,
+        "warm_brain": "coding-core-v1"
+      },
+      "swebench_run3_fix_verify": {
+        "files": 80,
+        "scans": 1070,
+        "candidate_scans": 918,
+        "resolved": 886,
+        "warm_brain": "coding-core-v1"
+      },
+      "swebench_run3_fix_verify_v2": {
+        "files": 63,
+        "scans": 1077,
+        "candidate_scans": 950,
+        "resolved": 682,
+        "warm_brain": "coding-core-v1"
+      },
+      "tb2_20_domain_study": {
+        "files": 243,
+        "scans": 8638,
+        "candidate_scans": 7656,
+        "resolved": 7381,
+        "warm_brain": "domain_warm_brain"
+      },
+      "tb2_20_domain_study_v2": {
+        "files": 113,
+        "scans": 1673,
+        "candidate_scans": 1546,
+        "resolved": 1226,
+        "warm_brain": ""
+      },
+      "tb2_20_domain_study_v3": {
+        "files": 261,
+        "scans": 8068,
+        "candidate_scans": 7494,
+        "resolved": 6955,
+        "warm_brain": ""
+      },
+      "tb2_20_domain_study_v4": {
+        "files": 229,
+        "scans": 7181,
+        "candidate_scans": 6037,
+        "resolved": 5325,
+        "warm_brain": ""
+      },
+      "tb2_20_official_timeouts": {
+        "files": 411,
+        "scans": 22434,
+        "candidate_scans": 16610,
+        "resolved": 15559,
+        "warm_brain": "domain_warm_brain"
+      },
+      "tb2_20_official_timeouts_a6_v3_run3": {
+        "files": 307,
+        "scans": 13215,
+        "candidate_scans": 10882,
+        "resolved": 10882,
+        "warm_brain": ""
+      },
+      "tb2_hard_10_coder": {
+        "files": 162,
+        "scans": 2746,
+        "candidate_scans": 2265,
+        "resolved": 2243,
+        "warm_brain": "coding-core-v1"
+      },
+      "tb2_inner_voice_trial": {
+        "files": 14,
+        "scans": 549,
+        "candidate_scans": 407,
+        "resolved": 92,
+        "warm_brain": "coding-core-v1"
+      }
+    },
+    "raw_decisions": {
+      "below_tau": 66644,
+      "no_candidates": 13145,
+      "fired": 1050,
+      "cooldown": 114,
+      "dedup": 1196,
+      "budget": 3485
+    },
+    "resolution_rate_pct": 93.34,
+    "priority_kept": 4446,
+    "final_trace_scans_before_leak_filter": 11833
+  }
+}

@@ -498,7 +498,7 @@ async fn upstream_and_locira_chaos_failures_graceful() {
                         );
                         sse_bytes_stream_response(vec![raw.into_bytes()], 0)
                     }
-                    _ => {
+                    2 => {
                         // Long reasoning triggering Locira scan, followed by delayed content
                         let c1 = format!(
                             "data: {}\n\n",
@@ -510,6 +510,18 @@ async fn upstream_and_locira_chaos_failures_graceful() {
                         );
                         sse_bytes_stream_response(vec![c1.into_bytes(), c2.into_bytes(), b"data: [DONE]\n\n".to_vec()], 40)
                     }
+                    _ => {
+                        // Keep upstream stream open long enough to test client-disconnect abort cleanly
+                        let c1 = format!(
+                            "data: {}\n\n",
+                            json!({"id":"ab2","object":"chat.completion.chunk","created":1,"model":"adv-model","choices":[{"index":0,"delta":{"reasoning_content":"Inspecting complex database schema migration steps carefully across all worker shards now."},"finish_reason":null}]})
+                        );
+                        let c2 = format!(
+                            "data: {}\n\n",
+                            json!({"id":"ab2","object":"chat.completion.chunk","created":1,"model":"adv-model","choices":[{"index":0,"delta":{"content":"final ok"},"finish_reason":"stop"}]})
+                        );
+                        sse_bytes_stream_response(vec![c1.into_bytes(), c2.into_bytes(), b"data: [DONE]\n\n".to_vec()], 2000)
+                    }
                 }
             }
         }),
@@ -519,6 +531,8 @@ async fn upstream_and_locira_chaos_failures_graceful() {
     let lfm = locira_fail_mode.clone();
     let scan_aborted = Arc::new(AtomicBool::new(false));
     let sa = scan_aborted.clone();
+    let scan_started = Arc::new(tokio::sync::Notify::new());
+    let ss = scan_started.clone();
 
     struct AbortGuard(Arc<AtomicBool>, Arc<AtomicBool>);
     impl Drop for AbortGuard {
@@ -534,13 +548,15 @@ async fn upstream_and_locira_chaos_failures_graceful() {
         post(move || {
             let fm = lfm.load(Ordering::SeqCst);
             let sa = sa.clone();
+            let ss = ss.clone();
             async move {
                 if fm == 0 {
                     (StatusCode::INTERNAL_SERVER_ERROR, "broken locira").into_response()
                 } else {
                     let completed = Arc::new(AtomicBool::new(false));
                     let _guard = AbortGuard(sa, completed.clone());
-                    tokio::time::sleep(Duration::from_millis(1200)).await;
+                    ss.notify_one();
+                    tokio::time::sleep(Duration::from_millis(2500)).await;
                     completed.store(true, Ordering::SeqCst);
                     Json(json!({"brief_id":"slow","warnings":[],"playbooks_and_rules":[],"memories":[],"beliefs":[]})).into_response()
                 }
@@ -592,6 +608,7 @@ async fn upstream_and_locira_chaos_failures_graceful() {
     assert_eq!(r_l500["choices"][0]["message"]["content"], "final ok");
 
     // 4) Client disconnect aborts in-flight slow Locira scan
+    mode.store(3, Ordering::SeqCst);
     locira_fail_mode.store(1, Ordering::SeqCst);
     let resp = client
         .post(format!("http://127.0.0.1:{proxy_port}/v1/chat/completions"))
@@ -599,10 +616,14 @@ async fn upstream_and_locira_chaos_failures_graceful() {
         .send()
         .await
         .unwrap();
-    // Wait briefly so first chunk triggers background Locira scan, then drop response socket
-    tokio::time::sleep(Duration::from_millis(80)).await;
+    tokio::time::timeout(Duration::from_secs(3), scan_started.notified())
+        .await
+        .expect("expected in-flight Locira scan to start before client disconnect");
     drop(resp);
-    tokio::time::sleep(Duration::from_millis(120)).await;
+    let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+    while !scan_aborted.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
     assert!(scan_aborted.load(Ordering::SeqCst), "expected in-flight scan to abort when client disconnected");
 
     let _ = std::fs::remove_file(tmp_cfg);

@@ -1,5 +1,41 @@
+# Rust build outputs & logs
 /target
+/target-*
 *.log
 .DS_Store
 dev/tmp/
+
+# Internal specs & local working docs
 SPEC.md
+*_SPEC.md
+internal_*.md
+docs/
+*.docx
+
+# Python & local experiment state
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+bench_results/
+.bench_cache/
+traces/
+.locira/
+*.db-wal
+*.db-shm
+configs/proxy_state.json
+
+# Heavy model weights, datasets, archives & staged release artifacts
+*.gguf
+*.onnx
+*.parquet
+*.safetensors
+*.zip
+thalamus_training/seeds.jsonl.gz
+thalamus_training/downloads/
+release_assets/

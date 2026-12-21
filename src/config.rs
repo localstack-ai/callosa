@@ -59,6 +59,10 @@ pub struct CognitiveConfig {
     pub cache_prompt: bool,
     pub enable_locira_telemetry: bool,
     pub subconscious_top_k: usize,
+    pub injection_style: String,          // "xml" | "inner_voice"
+    pub inner_voice_format: String,       // "conversational" | "raw"
+    pub inner_voice_prompt_mode: String,  // "universal_gated" | "conversational" | "standard"
+    pub echo_inner_voice_downstream: bool,
 }
 
 impl Default for CognitiveConfig {
@@ -72,6 +76,64 @@ impl Default for CognitiveConfig {
             cache_prompt: true,
             enable_locira_telemetry: true,
             subconscious_top_k: 6,
+            injection_style: "xml".to_string(),
+            inner_voice_format: "conversational".to_string(),
+            inner_voice_prompt_mode: "universal_gated".to_string(),
+            echo_inner_voice_downstream: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThalamusConfig {
+    pub mode: String, // "off" | "shadow" | "tier1" | "tier2" | "cascade"
+    pub tier1_bundle_path: String,
+    pub tier1_threads: usize,
+    pub tier1_tau_inject: f64,
+    pub tier1_tau_loop: f64,
+    pub tier1_prefilter_ratio: f64,
+    pub tier1_top_k: usize,
+    pub tier1_timeout_ms: u64,
+    pub loop_min_streak: usize,
+    pub loop_min_clause: usize,
+    pub tier2_gguf_path: String,
+    pub tier2_server_url: String,
+    pub tier2_llama_server_bin: String,
+    pub tier2_ctx_size: usize,
+    pub tier2_cache_reuse: usize,
+    pub tier2_tau_inject: Option<f64>,
+    pub tier2_tau_wrap_up: Option<f64>,
+    pub tier2_literal_fallback: bool,
+    pub tier2_threads: usize,
+    pub tier2_timeout_ms: u64,
+    pub fallback_to_heuristic: bool,
+}
+
+impl Default for ThalamusConfig {
+    fn default() -> Self {
+        Self {
+            mode: "off".to_string(),
+            tier1_bundle_path: String::new(),
+            tier1_threads: 4,
+            tier1_tau_inject: 0.45,
+            tier1_tau_loop: 0.65,
+            tier1_prefilter_ratio: 0.35,
+            tier1_top_k: 3,
+            tier1_timeout_ms: 60,
+            loop_min_streak: 2,
+            loop_min_clause: 5,
+            tier2_gguf_path: String::new(),
+            tier2_server_url: String::new(),
+            tier2_llama_server_bin: String::new(),
+            tier2_ctx_size: 2048,
+            tier2_cache_reuse: 0,
+            tier2_tau_inject: Some(0.35),
+            tier2_tau_wrap_up: None,
+            tier2_literal_fallback: true,
+            tier2_threads: 8,
+            tier2_timeout_ms: 1200,
+            fallback_to_heuristic: true,
         }
     }
 }
@@ -159,6 +221,7 @@ pub struct AppConfig {
     pub cognitive: CognitiveConfig,
     pub monitor: MonitorConfig,
     pub gate: GateConfig,
+    pub thalamus: ThalamusConfig,
     pub selection: SelectionConfig,
 }
 
@@ -278,6 +341,65 @@ impl AppConfig {
             _ => "auto".to_string(),
         };
         self.cognitive.subconscious_top_k = self.cognitive.subconscious_top_k.clamp(1, 24);
+        let style = self.cognitive.injection_style.trim().to_ascii_lowercase();
+        self.cognitive.injection_style = match style.as_str() {
+            "inner_voice" | "xml" => style,
+            _ => "xml".to_string(),
+        };
+        let iv_fmt = self.cognitive.inner_voice_format.trim().to_ascii_lowercase();
+        self.cognitive.inner_voice_format = match iv_fmt.as_str() {
+            "conversational" | "raw" => iv_fmt,
+            _ => "conversational".to_string(),
+        };
+        let iv_pm = self.cognitive.inner_voice_prompt_mode.trim().to_ascii_lowercase();
+        self.cognitive.inner_voice_prompt_mode = match iv_pm.as_str() {
+            "universal_gated" | "conversational" | "standard" => iv_pm,
+            _ => "universal_gated".to_string(),
+        };
+
+        let tm = self.thalamus.mode.trim().to_ascii_lowercase();
+        self.thalamus.mode = match tm.as_str() {
+            "off" | "shadow" | "tier1" | "tier2" | "cascade" => tm,
+            _ => "off".to_string(),
+        };
+        self.thalamus.tier1_bundle_path = self.thalamus.tier1_bundle_path.trim().to_string();
+        self.thalamus.tier1_threads = self.thalamus.tier1_threads.clamp(1, 16);
+        self.thalamus.tier1_tau_inject = if self.thalamus.tier1_tau_inject.is_finite() {
+            self.thalamus.tier1_tau_inject.clamp(0.05, 0.95)
+        } else {
+            0.45
+        };
+        self.thalamus.tier1_tau_loop = if self.thalamus.tier1_tau_loop.is_finite() {
+            self.thalamus.tier1_tau_loop.clamp(0.05, 0.95)
+        } else {
+            0.65
+        };
+        self.thalamus.tier1_prefilter_ratio = if self.thalamus.tier1_prefilter_ratio.is_finite() {
+            self.thalamus.tier1_prefilter_ratio.clamp(0.0, 2.0)
+        } else {
+            0.35
+        };
+        self.thalamus.tier1_top_k = self.thalamus.tier1_top_k.clamp(1, 10);
+        self.thalamus.tier1_timeout_ms = self.thalamus.tier1_timeout_ms.clamp(5, 5000);
+        self.thalamus.loop_min_streak = self.thalamus.loop_min_streak.clamp(1, 10);
+        self.thalamus.loop_min_clause = self.thalamus.loop_min_clause.clamp(1, 50);
+        self.thalamus.tier2_gguf_path = self.thalamus.tier2_gguf_path.trim().to_string();
+        self.thalamus.tier2_server_url = self.thalamus.tier2_server_url.trim().trim_end_matches('/').to_string();
+        self.thalamus.tier2_llama_server_bin = self.thalamus.tier2_llama_server_bin.trim().to_string();
+        self.thalamus.tier2_ctx_size = self.thalamus.tier2_ctx_size.clamp(512, 8192);
+        self.thalamus.tier2_cache_reuse = self.thalamus.tier2_cache_reuse.clamp(0, 512);
+        self.thalamus.tier2_tau_inject = self
+            .thalamus
+            .tier2_tau_inject
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.01, 0.99));
+        self.thalamus.tier2_tau_wrap_up = self
+            .thalamus
+            .tier2_tau_wrap_up
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.01, 0.99));
+        self.thalamus.tier2_threads = self.thalamus.tier2_threads.clamp(1, 32);
+        self.thalamus.tier2_timeout_ms = self.thalamus.tier2_timeout_ms.clamp(50, 10000);
         self.monitor.min_clause_tokens = self.monitor.min_clause_tokens.clamp(4, 120);
         self.monitor.max_window_tokens = self
             .monitor
@@ -355,6 +477,23 @@ impl AppConfig {
                 self.gate.max_subconscious_interrupts = 5;
                 self.monitor.min_clause_tokens = 12;
                 self.monitor.max_window_tokens = 36;
+            }
+            "neural_thalamus" => {
+                self.cognitive.injection_style = "inner_voice".to_string();
+                self.cognitive.inner_voice_format = "conversational".to_string();
+                self.cognitive.inner_voice_prompt_mode = "universal_gated".to_string();
+                self.cognitive.echo_inner_voice_downstream = false;
+                self.monitor.min_clause_tokens = 24;
+                self.monitor.max_window_tokens = 40;
+                self.gate.cooldown_tokens = 150;
+                self.gate.max_subconscious_interrupts = 6;
+                self.gate.whisper_max_tokens = 320;
+                self.gate.mem_max_tokens = 1200;
+                self.thalamus.mode = "cascade".to_string();
+                self.thalamus.tier1_tau_inject = 0.45;
+                self.thalamus.tier2_tau_inject = Some(0.35);
+                self.thalamus.loop_min_clause = 5;
+                self.thalamus.tier2_literal_fallback = true;
             }
             other => return Err(format!("Unknown preset: {other}")),
         }

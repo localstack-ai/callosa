@@ -280,6 +280,13 @@
             <span class="preset-name">Active</span>
             <span class="preset-desc">Memory surfaces aggressively, early and often.</span>
           </button>
+          <button class="preset-card" data-preset="neural_thalamus"
+                  data-tip-title="Neural Thalamus (v2.1)"
+                  data-tip-what="CPU-only Tier 1 ONNX + Tier 2 Qwen3-0.6B Q8_0 cascade with W4 universal_gated inner voice and literal preservation."
+                  data-tip-effect="Cuts homonym &amp; polarity FPs by 48-100% with zero GPU VRAM.">
+            <span class="preset-name">Neural Thalamus</span>
+            <span class="preset-desc">Zero-VRAM cascade + W4 universal_gated inner voice.</span>
+          </button>
         </div>
       </div>
 
@@ -376,6 +383,73 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-head"><h2>Neural Thalamus (CPU, 0 VRAM)</h2><p>Two-tier CPU gate &amp; contextual inner-voice distiller (ONNX INT8 + Qwen3-0.6B Q8_0 GGUF).</p></div>
+        <div class="grid-2">
+          <div>
+            <div class="field-row">
+              <span class="field-label">Thalamus mode</span>
+              <select id="setThalamusMode" class="field-control">
+                <option value="off">Off (Heuristic)</option>
+                <option value="shadow">Shadow (Telemetry only)</option>
+                <option value="tier1">Tier 1 (INT8 ONNX ~18ms)</option>
+                <option value="tier2">Tier 2 (GGUF standalone)</option>
+                <option value="cascade">Cascade (Tier 1 + Tier 2)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Injection style</span>
+              <select id="setInjectionStyle" class="field-control">
+                <option value="xml">Legacy XML (&lt;intuition&gt;)</option>
+                <option value="inner_voice">First-person inner voice</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Inner-voice prompt</span>
+              <select id="setIvPromptMode" class="field-control">
+                <option value="universal_gated">universal_gated (W4)</option>
+                <option value="conversational">conversational (W2)</option>
+                <option value="standard">standard (W1)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Echo inner voice downstream</span>
+              <label class="ios-switch"><input type="checkbox" id="setEchoIv" /><span class="ios-track"></span></label>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Literal preservation fallback</span>
+              <label class="ios-switch"><input type="checkbox" id="setLitFallback" /><span class="ios-track"></span></label>
+            </div>
+          </div>
+          <div>
+            <div class="field-row">
+              <span class="field-label">Tier 1 ONNX bundle</span>
+              <input type="text" id="setT1Path" class="field-control mono" placeholder="tier1_nano_int8.zip" />
+            </div>
+            <div class="field-row">
+              <span class="field-label">Tier 1 τ_inject</span>
+              <input type="number" id="setT1Tau" class="field-control num" min="0.05" max="0.95" step="0.01" />
+            </div>
+            <div class="field-row">
+              <span class="field-label">Tier 2 GGUF path</span>
+              <input type="text" id="setT2Gguf" class="field-control mono" placeholder="qwen3-0.6b-Q8_0.gguf" />
+            </div>
+            <div class="field-row">
+              <span class="field-label">Tier 2 server URL</span>
+              <input type="text" id="setT2Url" class="field-control mono" placeholder="optional http://127.0.0.1:..." />
+            </div>
+            <div class="field-row">
+              <span class="field-label">Tier 2 τ_inject</span>
+              <input type="number" id="setT2Tau" class="field-control num" min="0.01" max="0.99" step="0.01" />
+            </div>
+            <div class="field-row">
+              <span class="field-label">Loop min clause</span>
+              <input type="number" id="setLoopMinClause" class="field-control num" min="1" max="50" step="1" />
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-head"><h2>Gate</h2><p>The Metacognitive Interrupt Gate decides what fires mid-thought.</p></div>
@@ -449,7 +523,7 @@
     </section>
 
     <footer class="foot">
-      <span>Callosa Studio v2.0 — served at <code>/studio</code>. Classic UI lives at <a href="/">/</a>.</span>
+      <span>Callosa Studio v2.1 — served at <code>/studio</code>. Classic UI lives at <a href="/">/</a>.</span>
     </footer>
   </main>
 </div>

@@ -1,3 +1,4 @@
+use crate::cognitive::thalamus::ThalamusManager;
 use crate::config::AppConfig;
 use crate::discovery::{
     scan_network, DiscoveredLocira, DiscoveredServer, DiscoveryResult, LociraBrain,
@@ -77,6 +78,7 @@ pub struct AppStateInner {
     pub activity_log: RwLock<VecDeque<ActivityEvent>>,
     pub events_tx: broadcast::Sender<ActivityEvent>,
     pub http_client: reqwest::Client,
+    pub thalamus: ThalamusManager,
     pub rebind_tx: RwLock<Option<mpsc::Sender<TcpListener>>>,
     pub active_bind: RwLock<(String, u16)>,
     pub brains_user_set: RwLock<bool>,
@@ -104,6 +106,7 @@ impl AppState {
                 discovery: RwLock::new(DiscoveryResult::default()),
                 activity_log: RwLock::new(VecDeque::with_capacity(150)),
                 events_tx,
+                thalamus: ThalamusManager::new(http_client.clone()),
                 http_client,
                 rebind_tx: RwLock::new(rebind_tx),
                 active_bind: RwLock::new((bind_host, bind_port)),

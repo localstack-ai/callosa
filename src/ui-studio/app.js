@@ -535,6 +535,20 @@ function populateSettingsForm(cfg) {
     b.classList.toggle('active', b.dataset.mode === contMode);
   });
   $('setTopK').value = cfg.cognitive.subconscious_top_k;
+  if ($('setThalamusMode')) {
+    const th = cfg.thalamus || {};
+    $('setThalamusMode').value = th.mode || 'off';
+    $('setInjectionStyle').value = cfg.cognitive.injection_style || 'xml';
+    $('setIvPromptMode').value = cfg.cognitive.inner_voice_prompt_mode || 'universal_gated';
+    $('setEchoIv').checked = Boolean(cfg.cognitive.echo_inner_voice_downstream);
+    $('setLitFallback').checked = th.tier2_literal_fallback !== false;
+    $('setT1Path').value = th.tier1_bundle_path || '';
+    $('setT1Tau').value = th.tier1_tau_inject ?? 0.45;
+    $('setT2Gguf').value = th.tier2_gguf_path || '';
+    $('setT2Url').value = th.tier2_server_url || '';
+    $('setT2Tau').value = th.tier2_tau_inject ?? 0.35;
+    $('setLoopMinClause').value = th.loop_min_clause ?? 5;
+  }
 
   $('setThresholdScale').value = cfg.gate.threshold_scale;
   $('thresholdScaleVal').textContent = `${Number(cfg.gate.threshold_scale).toFixed(2)}×`;
@@ -600,6 +614,21 @@ function collectSettingsFromForm() {
   const contBtn = document.querySelector('#contSeg button.active');
   base.cognitive.continuation_mode = contBtn ? contBtn.dataset.mode : 'auto';
   base.cognitive.subconscious_top_k = parseInt($('setTopK').value, 10) || 6;
+  if ($('setThalamusMode')) {
+    base.cognitive.injection_style = $('setInjectionStyle').value || 'xml';
+    base.cognitive.inner_voice_prompt_mode = $('setIvPromptMode').value || 'universal_gated';
+    base.cognitive.echo_inner_voice_downstream = $('setEchoIv').checked;
+    base.thalamus = base.thalamus || {};
+    base.thalamus.mode = $('setThalamusMode').value || 'off';
+    base.thalamus.tier2_literal_fallback = $('setLitFallback').checked;
+    base.thalamus.tier1_bundle_path = $('setT1Path').value.trim();
+    base.thalamus.tier1_tau_inject = parseFloat($('setT1Tau').value) || 0.45;
+    base.thalamus.tier2_gguf_path = $('setT2Gguf').value.trim();
+    base.thalamus.tier2_server_url = $('setT2Url').value.trim();
+    const t2t = parseFloat($('setT2Tau').value);
+    base.thalamus.tier2_tau_inject = Number.isFinite(t2t) ? t2t : null;
+    base.thalamus.loop_min_clause = parseInt($('setLoopMinClause').value, 10) || 5;
+  }
 
   base.gate.threshold_scale = parseFloat($('setThresholdScale').value) || 1.0;
   base.gate.cooldown_tokens = parseInt($('setCooldown').value, 10) || 0;
