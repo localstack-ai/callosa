@@ -451,3 +451,38 @@ def test_locira_bridge_has_neighbors_indexed(tmp_path: pathlib.Path) -> None:
     assert b_demo.has_neighbors(11) is True
     assert b_demo.has_neighbors(12) is False
 
+
+def test_locira_bridge_get_top_linked_neighbor_prefers_fixes_and_filters_meta(tmp_path: pathlib.Path) -> None:
+    native_db = tmp_path / "native_links.db"
+    con = sqlite3.connect(str(native_db))
+    con.executescript(
+        """
+        CREATE TABLE items (id INTEGER PRIMARY KEY, brain_region TEXT, kind TEXT, origin TEXT, title TEXT, content TEXT, trust_score REAL, stage TEXT DEFAULT 'graduated', deleted_at TEXT, quarantined INTEGER DEFAULT 0);
+        CREATE TABLE edges (src_id INTEGER, rel TEXT, dst_id INTEGER, weight REAL, valid_until TEXT);
+        """
+    )
+    con.executemany(
+        "INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (1, "amygdala", "warning", "user_explicit", "Main pitfall", "body", 1.0, "graduated", None, 0),
+            (2, "neocortex", "note", "user_explicit", "Similar noisy note", "body", 1.0, "graduated", None, 0),
+            (3, "neocortex", "note", "user_explicit", "Self curious_about: meta stuff", "body", 1.0, "graduated", None, 0),
+            (4, "neocortex", "note", "user_explicit", "Why does this happen?", "body", 1.0, "graduated", None, 0),
+            (5, "neocortex", "playbook", "user_explicit", "Setgid web root deployment fix", "body", 1.0, "graduated", None, 0),
+        ],
+    )
+    con.executemany(
+        "INSERT INTO edges VALUES (?, ?, ?, ?, ?)",
+        [
+            (1, "similar_to", 2, 0.99, None),
+            (1, "supports", 3, 1.0, None),
+            (1, "supports", 4, 1.0, None),
+            (1, "fixes", 5, 0.85, None),
+        ],
+    )
+    con.commit()
+    con.close()
+    bridge = LociraBridge(LociraConfig(backend="sqlite", enable_telemetry=False), db_paths=[str(native_db)])
+    assert bridge.get_top_linked_neighbor(1) == ("linked fix", 5, "Setgid web root deployment fix")
+    assert bridge.get_top_linked_neighbor(99) is None
+

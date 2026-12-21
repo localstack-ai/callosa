@@ -298,6 +298,12 @@ def test_gate_filters_interrogative_curiosity_meta_items() -> None:
         "Does mypy's possibly-undefined error code have a planned promotion to strict",
         "Can a single static analysis rule catch all three categories",
         "Should this helper validate input?",
+        "Has the Möbius function of a partition lattice ever been empirically cal",
+        "Did the compiler emit a relocation error on arm64",
+        "Was this regression introduced in the v2 scheduler",
+        "Were all open handles closed before fork",
+        "Have any benchmarks confirmed the latency drop",
+        "Have the worker buffers been flushed prior to shutdown",
     ]
     for idx, title in enumerate(bad_titles, 1):
         it = MemoryItem(id=idx, brain="permanent", region="amygdala", title=title, content="meta question", trust_score=1.0)
@@ -309,6 +315,8 @@ def test_gate_filters_interrogative_curiosity_meta_items() -> None:
         "Do not call __dict__ as a function",
         "When widespread test failures appear after a validator change, inspect the allowlist first",
         "is not None vs is None inverts conditional fallback logic",
+        "Have the worker flush buffers before exiting",
+        "Has no effect when strict mode is disabled",
     ]
     for idx, title in enumerate(good_titles, 100):
         it = MemoryItem(id=idx, brain="permanent", region="amygdala", title=title, content="concrete rule", trust_score=1.0)

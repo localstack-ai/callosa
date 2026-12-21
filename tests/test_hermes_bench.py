@@ -699,6 +699,32 @@ def test_official_tb2_timeouts_unclamped_and_run_budget_zero(tmp_path: pathlib.P
     assert res_meta["run_budget"] == "official_per_task"
 
 
+def test_build_task_hermes_config_sets_tmpdir_var_tmp(tmp_path: pathlib.Path) -> None:
+    from bench.hermes_bench.hermes_runner import build_task_hermes_config
+
+    task = BenchTask(
+        task_id="mcmc-sampling-stan",
+        suite="terminal-bench-2",
+        prompt="p",
+        docker_image="img",
+        workdir="/app",
+        agent_timeout_s=1800,
+    )
+    cfg = build_task_hermes_config(
+        task=task,
+        proxy_base_url="http://127.0.0.1:1234/v1",
+        model="local",
+        max_turns=80,
+        reasoning="medium",
+        session_token="tok123",
+        locira_home=tmp_path / "locira",
+        project_dir=tmp_path / "proj",
+    )
+    extra = cfg["terminal"]["docker_extra_args"]
+    assert "--tmpfs" in extra and "/tmp_exec:rw,exec,nosuid,size=1g,mode=1777" in extra
+    assert "-e" in extra and "TMPDIR=/tmp_exec" in extra
+
+
 
 
 

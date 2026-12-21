@@ -63,3 +63,25 @@ injection_style = "inner_voice"
 inner_voice_prompt_mode = "standard"
 echo_inner_voice_downstream = false
 intercept_completions = true
+
+[thalamus]
+mode = "off"
+tier1_bundle_path = ""
+tier1_threads = 4
+tier1_tau_inject = 0.45
+tier1_tau_loop = 0.65
+tier1_prefilter_ratio = 0.35
+tier1_top_k = 3
+tier1_timeout_ms = 60.0
+loop_min_streak = 2
+loop_min_clause = 5
+tier2_gguf_path = ""
+tier2_server_url = ""
+tier2_llama_server_bin = ""
+tier2_ctx_size = 2048
+tier2_cache_reuse = 0
+tier2_tau_inject = 0.35
+tier2_literal_fallback = true
+tier2_threads = 8
+tier2_timeout_ms = 1200.0
+fallback_to_heuristic = true

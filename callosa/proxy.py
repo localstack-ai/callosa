@@ -30,8 +30,14 @@ from callosa.monitor import (
     is_code_like_clause,
 )
 from callosa.prompts import CONSCIOUS_VERBS_GUIDE, STREAM_CONDITIONING_HEADER, get_inner_voice_header
+from callosa.thalamus import (
+    NeuralThalamusCoordinator,
+    ThalamusCandidateInput,
+    ThalamusDecision,
+)
 from callosa.verbs import (
     INLINE_VERB_RE,
+    format_distilled_inner_voice,
     format_intuition_block,
     format_intuition_inner_voice,
     format_mem_block,
@@ -48,6 +54,7 @@ _XML_MEMORY_BLOCKS_RE = re.compile(
 _XML_MEMORY_TAIL_RE = re.compile(r"<(?:intuition|mem)\b.*$", re.IGNORECASE | re.DOTALL)
 _INLINE_MEMORY_HINTS_RE = re.compile(
     r"\([^()\n]{0,180}(?:via |related notes:\s*)\[walk #\d+\][^()\n]{0,40}(?:\)|$)"
+    r"|\((?:linked fix|root cause|caveat|conflicting rule|updated rule|related playbook|linked note|optional linked note):\s*\"[^\"\n]{0,120}\"\s*[—–-]\s*(?:emit\s+)?\[walk #\d+\][^()\n]{0,40}(?:\)|$)"
     r"|\(Recalling from memory — (?:.*?)(?:\)|$)",
     re.IGNORECASE | re.DOTALL,
 )
@@ -613,6 +620,7 @@ class OpenAICognitiveProxy:
         traces_dir: pathlib.Path | str = "traces",
         on_event: Callable[[dict[str, Any]], Any] | None = None,
         self_port: int | None = None,
+        thalamus: NeuralThalamusCoordinator | None = None,
     ) -> None:
         self.config = config
         self.mounted_brains = list(config.locira.default_layers) if mounted_brains is None else list(mounted_brains)
@@ -623,9 +631,21 @@ class OpenAICognitiveProxy:
         self.traces_dir = pathlib.Path(traces_dir)
         self.on_event = on_event
         self.self_port = self_port
+        self._owns_thalamus = thalamus is None
+        if thalamus is not None:
+            self._thalamus: NeuralThalamusCoordinator | None = thalamus
+        elif self.config.thalamus.mode != "off":
+            self._thalamus = NeuralThalamusCoordinator.from_config_shared(self.config.thalamus)
+        else:
+            self._thalamus = None
 
         if self.config.transport.mode != "mock":
             self._validate_not_self_loop()
+
+    def close(self) -> None:
+        if self._owns_thalamus and self._thalamus is not None:
+            self._thalamus.close()
+            self._thalamus = None
 
     def _validate_not_self_loop(self) -> None:
         if not self.upstream_base_url:
@@ -906,6 +926,8 @@ class OpenAICognitiveProxy:
             clean_anchor_prompt = _clean_prompt_for_anchors(first_user_text) or first_user_text or "Agent turn"
             wm = WorkingMemory.from_prompt(clean_anchor_prompt, mounted_brains=self.mounted_brains)
             gate = MetacognitiveGate(self.config.gate)
+            if self._thalamus is not None:
+                self._thalamus.reset_turn()
             session_key = _session_dedup_key(profile, raw_messages, first_user_text)
             sys_key = _stable_sys_key(profile, raw_messages)
             non_sys_count = sum(1 for m in raw_messages if m.get("role") not in {"system", "developer"})
@@ -1117,11 +1139,33 @@ class OpenAICognitiveProxy:
 
                             pending_scan: asyncio.Task[tuple[str, int, str, list[Candidate], float]] | None = None
                             queued_clause: tuple[str, int] | None = None
-                            deferred_winner: Candidate | None = None
+                            deferred_winner: tuple[Candidate | None, ThalamusDecision | None] | None = None
                             deferred_at_tokens = 0
 
-                            async def _commit_intuition(winner: Candidate) -> None:
+                            async def _commit_intuition(
+                                winner: Candidate | None,
+                                t_dec: ThalamusDecision | None = None,
+                            ) -> None:
                                 nonlocal intuitions_count, pending_injection_text
+                                # Handle Tier 2 WRAP_UP nudge without recording a fake delivered memory.
+                                if t_dec is not None and t_dec.wrap_up_nudge:
+                                    intuitions_count += 1
+                                    pending_injection_text = f"\n\n{t_dec.wrap_up_nudge}"
+                                    gate.last_interrupt_token = estimate_tokens(accumulated_reasoning + pending_injection_text)
+                                    await _emit_proxy(
+                                        self.on_event,
+                                        "intuition",
+                                        {
+                                            "request_id": request_id,
+                                            "profile": profile,
+                                            "kind": "wrap_up",
+                                            "reason": t_dec.reason,
+                                            "wrap_up_nudge": t_dec.wrap_up_nudge,
+                                        },
+                                    )
+                                    return
+                                if winner is None:
+                                    return
                                 winner_item = winner.item
                                 intuitions_count += 1
                                 wm.record_memory(winner_item, channel="subconscious")
@@ -1134,12 +1178,34 @@ class OpenAICognitiveProxy:
                                 )
                                 _SESSION_DEDUP.record_intuition(session_key)
                                 if injection_style == "inner_voice":
-                                    thought, cue = format_intuition_inner_voice(
-                                        winner_item,
-                                        max_tokens=self.config.gate.whisper_max_tokens,
-                                        cue_mode=inner_voice_prompt_mode,
-                                        has_links=bridge.has_neighbors(winner_item.id),
-                                    )
+                                    iv_fmt = (getattr(self.config.proxy, "inner_voice_format", "raw") or "raw").lower()
+                                    if t_dec is not None and t_dec.distilled_whisper:
+                                        top_link = bridge.get_top_linked_neighbor(winner_item.id)
+                                        linked_hint = (top_link[0], top_link[2]) if top_link else None
+                                        thought = format_distilled_inner_voice(
+                                            t_dec.distilled_whisper,
+                                            winner_item.id,
+                                            linked_hint=linked_hint,
+                                            cue_mode=inner_voice_prompt_mode,
+                                        )
+                                        cue = ""
+                                    elif (t_dec is not None and t_dec.extra.get("literal_fallback_used")) or iv_fmt == "conversational":
+                                        top_link = bridge.get_top_linked_neighbor(winner_item.id)
+                                        linked_hint = (top_link[0], top_link[2]) if top_link else None
+                                        thought, cue = format_intuition_inner_voice(
+                                            winner_item,
+                                            max_tokens=self.config.gate.whisper_max_tokens,
+                                            cue_mode=inner_voice_prompt_mode,
+                                            linked_hint=linked_hint,
+                                            conversational=True,
+                                        )
+                                    else:
+                                        thought, cue = format_intuition_inner_voice(
+                                            winner_item,
+                                            max_tokens=self.config.gate.whisper_max_tokens,
+                                            cue_mode=inner_voice_prompt_mode,
+                                            has_links=bridge.has_neighbors(winner_item.id),
+                                        )
                                     pending_injection_text = f"\n\n{thought} {cue}" if cue else f"\n\n{thought}"
                                 else:
                                     intuition_block = format_intuition_block(
@@ -1155,24 +1221,24 @@ class OpenAICognitiveProxy:
                                     "intuition",
                                     {"id": winner_item.id, "region": winner_item.region},
                                 )
-                                await _emit_proxy(
-                                    self.on_event,
-                                    "intuition",
-                                    {
-                                        "request_id": request_id,
-                                        "profile": profile,
-                                        "memory_id": winner_item.id,
-                                        "brain": winner_item.brain,
-                                        "region": winner_item.region,
-                                        "badge": winner_item.epistemic_badge(),
-                                        "title": winner_item.title,
-                                        "normalized_ratio": round(winner.normalized_ratio, 3),
-                                    },
-                                )
+                                ev_payload: dict[str, Any] = {
+                                    "request_id": request_id,
+                                    "profile": profile,
+                                    "memory_id": winner_item.id,
+                                    "brain": winner_item.brain,
+                                    "region": winner_item.region,
+                                    "badge": winner_item.epistemic_badge(),
+                                    "title": winner_item.title,
+                                    "normalized_ratio": round(winner.normalized_ratio, 3),
+                                }
+                                if t_dec is not None:
+                                    ev_payload["reason"] = t_dec.reason
+                                    ev_payload["thalamus_mode"] = t_dec.mode
+                                await _emit_proxy(self.on_event, "intuition", ev_payload)
 
                             async def _harvest_scan(
                                 scan_task: asyncio.Task[tuple[str, int, str, list[Candidate], float]],
-                            ) -> Candidate | None:
+                            ) -> tuple[Candidate | None, ThalamusDecision | None]:
                                 nonlocal clause_index, scans_count
                                 clause_text, tok_off, q_t, cands, lat_ms = await scan_task
                                 clause_index += 1
@@ -1183,7 +1249,7 @@ class OpenAICognitiveProxy:
                                     current_token_offset=tok_off,
                                     scan_latency_ms=lat_ms,
                                 )
-                                scan_payload = {
+                                scan_payload: dict[str, Any] = {
                                     "request_id": request_id,
                                     "profile": profile,
                                     "clause_index": clause_index,
@@ -1197,12 +1263,57 @@ class OpenAICognitiveProxy:
                                     "top_region": decision.winner.item.region if decision.winner else None,
                                     "top_brain": decision.winner.item.brain if decision.winner else None,
                                 }
+                                t_dec: ThalamusDecision | None = None
+                                if self._thalamus is not None:
+                                    t_cands = [
+                                        ThalamusCandidateInput(
+                                            memory_id=c.item.id,
+                                            brain=c.item.brain,
+                                            region=c.item.region,
+                                            title=c.item.title,
+                                            content=c.item.content,
+                                            normalized_ratio=float(c.normalized_ratio),
+                                            raw_ref=c,
+                                        )
+                                        for c in cands
+                                    ]
+                                    h_win = (
+                                        ThalamusCandidateInput(
+                                            memory_id=decision.winner.item.id,
+                                            brain=decision.winner.item.brain,
+                                            region=decision.winner.item.region,
+                                            title=decision.winner.item.title,
+                                            content=decision.winner.item.content,
+                                            normalized_ratio=float(decision.winner.normalized_ratio),
+                                            raw_ref=decision.winner,
+                                        )
+                                        if decision.winner is not None
+                                        else None
+                                    )
+                                    t_dec = await self._thalamus.evaluate_async(
+                                        task_goal=prompt_text or first_user_text,
+                                        clause=clause_text,
+                                        candidates=t_cands,
+                                        heuristic_fire=decision.fire,
+                                        heuristic_reason=decision.reason,
+                                        heuristic_winner=h_win,
+                                        clause_index=clause_index,
+                                    )
+                                    scan_payload.update(t_dec.to_telemetry())
+
                                 attribution.log_event(request_id, "subconscious_scan", scan_payload)
                                 await _emit_proxy(self.on_event, "subconscious_scan", scan_payload)
 
+                                if t_dec is not None and self._thalamus is not None and self._thalamus.config.mode in {"tier1", "tier2", "cascade"}:
+                                    if t_dec.fire and t_dec.wrap_up_nudge:
+                                        return (t_dec.winner.raw_ref if t_dec.winner is not None else None), t_dec
+                                    if t_dec.fire and t_dec.winner is not None and t_dec.winner.raw_ref is not None:
+                                        return t_dec.winner.raw_ref, t_dec
+                                    return None, t_dec
+
                                 if decision.fire and decision.winner is not None:
-                                    return decision.winner
-                                return None
+                                    return decision.winner, t_dec
+                                return None, t_dec
 
                             def _maybe_start_scan(clause_text: str, tok_off: int) -> None:
                                 nonlocal pending_scan, queued_clause
@@ -1263,6 +1374,19 @@ class OpenAICognitiveProxy:
                                                     saw_output_phase = True
                                                 else:
                                                     reasoning_tok = content_tok.replace("<think>", "")
+                                            elif "[THINK]" in content_tok or "[THINK]" in segment_reasoning:
+                                                if "[/THINK]" in content_tok:
+                                                    pre, _post = content_tok.split("[/THINK]", 1)
+                                                    reasoning_tok = pre.replace("[THINK]", "")
+                                                    in_reasoning = False
+                                                    saw_output_phase = True
+                                                else:
+                                                    reasoning_tok = content_tok.replace("[THINK]", "")
+                                            elif "[/THINK]" in content_tok:
+                                                pre, _post = content_tok.split("[/THINK]", 1)
+                                                reasoning_tok = pre
+                                                in_reasoning = False
+                                                saw_output_phase = True
                                             else:
                                                 in_reasoning = False
                                                 saw_output_phase = True
@@ -1284,7 +1408,8 @@ class OpenAICognitiveProxy:
                                         if was_in_reasoning:
                                             if deferred_winner is not None:
                                                 if not code_tracker.in_code:
-                                                    await _commit_intuition(deferred_winner)
+                                                    dw_cand, dw_tdec = deferred_winner
+                                                    await _commit_intuition(dw_cand, dw_tdec)
                                                     deferred_winner = None
                                                     break
                                                 deferred_winner = None
@@ -1293,9 +1418,9 @@ class OpenAICognitiveProxy:
                                                 pending_scan = None
                                                 try:
                                                     await asyncio.wait_for(asyncio.shield(stask), timeout=0.35)
-                                                    winner = await _harvest_scan(stask)
-                                                    if winner is not None and not code_tracker.in_code:
-                                                        await _commit_intuition(winner)
+                                                    winner, w_tdec = await _harvest_scan(stask)
+                                                    if (winner is not None or (w_tdec is not None and w_tdec.wrap_up_nudge)) and not code_tracker.in_code:
+                                                        await _commit_intuition(winner, w_tdec)
                                                         break
                                                 except (asyncio.TimeoutError, asyncio.CancelledError):
                                                     stask.cancel()
@@ -1334,22 +1459,24 @@ class OpenAICognitiveProxy:
                                             if not now_in_code and at_safe_injection_boundary(
                                                 segment_reasoning, allow_newline_fallback=allow_nl
                                             ):
-                                                await _commit_intuition(deferred_winner)
+                                                dw_cand, dw_tdec = deferred_winner
+                                                await _commit_intuition(dw_cand, dw_tdec)
                                                 deferred_winner = None
                                                 break
                                         elif pending_scan is not None and pending_scan.done():
                                             stask = pending_scan
                                             pending_scan = None
                                             winner: Candidate | None = None
+                                            w_tdec: ThalamusDecision | None = None
                                             try:
-                                                winner = await _harvest_scan(stask)
+                                                winner, w_tdec = await _harvest_scan(stask)
                                             except Exception:
                                                 pass
-                                            if winner is not None:
+                                            if winner is not None or (w_tdec is not None and w_tdec.wrap_up_nudge):
                                                 if not now_in_code and at_safe_injection_boundary(segment_reasoning):
-                                                    await _commit_intuition(winner)
+                                                    await _commit_intuition(winner, w_tdec)
                                                     break
-                                                deferred_winner = winner
+                                                deferred_winner = (winner, w_tdec)
                                                 deferred_at_tokens = estimate_tokens(accumulated_reasoning)
                                                 queued_clause = None
                                             elif queued_clause is not None and not now_in_code:
@@ -1469,16 +1596,17 @@ class OpenAICognitiveProxy:
 
                                 if pending_injection_text is None and not saw_output_phase and last_finish_reason != "length":
                                     if deferred_winner is not None and not code_tracker.in_code:
-                                        await _commit_intuition(deferred_winner)
+                                        dw_cand, dw_tdec = deferred_winner
+                                        await _commit_intuition(dw_cand, dw_tdec)
                                         deferred_winner = None
                                     elif pending_scan is not None:
                                         stask = pending_scan
                                         pending_scan = None
                                         try:
                                             await asyncio.wait_for(asyncio.shield(stask), timeout=0.35)
-                                            winner = await _harvest_scan(stask)
-                                            if winner is not None and not code_tracker.in_code:
-                                                await _commit_intuition(winner)
+                                            winner, w_tdec = await _harvest_scan(stask)
+                                            if (winner is not None or (w_tdec is not None and w_tdec.wrap_up_nudge)) and not code_tracker.in_code:
+                                                await _commit_intuition(winner, w_tdec)
                                         except (asyncio.TimeoutError, asyncio.CancelledError):
                                             stask.cancel()
                                         except Exception:
@@ -1738,6 +1866,8 @@ class OpenAICognitiveProxy:
 
             wm = WorkingMemory.from_prompt(_clean_prompt_for_anchors(base_prompt[-300:]) or "KV turn", mounted_brains=self.mounted_brains)
             gate = MetacognitiveGate(self.config.gate)
+            if self._thalamus is not None:
+                self._thalamus.reset_turn()
             monitor = SubconsciousMonitor(self.config.monitor, bridge, top_k=self.config.locira.subconscious_top_k)
 
             enable_verbs = self.arm in {2, 3, 4}
@@ -1886,7 +2016,7 @@ class OpenAICognitiveProxy:
                                         q_t, cands, lat_ms = await monitor.scan_clause(clause, wm)
                                         scans_count += 1
                                         decision = gate.evaluate(cands, wm, tok_offset, lat_ms)
-                                        scan_payload = {
+                                        scan_payload: dict[str, Any] = {
                                             "request_id": request_id,
                                             "profile": profile,
                                             "clause_index": scans_count,
@@ -1900,19 +2030,108 @@ class OpenAICognitiveProxy:
                                             "top_region": decision.winner.item.region if decision.winner else None,
                                             "top_brain": decision.winner.item.brain if decision.winner else None,
                                         }
+                                        t_dec: ThalamusDecision | None = None
+                                        if self._thalamus is not None:
+                                            t_cands = [
+                                                ThalamusCandidateInput(
+                                                    memory_id=c.item.id,
+                                                    brain=c.item.brain,
+                                                    region=c.item.region,
+                                                    title=c.item.title,
+                                                    content=c.item.content,
+                                                    normalized_ratio=float(c.normalized_ratio),
+                                                    raw_ref=c,
+                                                )
+                                                for c in cands
+                                            ]
+                                            h_win = (
+                                                ThalamusCandidateInput(
+                                                    memory_id=decision.winner.item.id,
+                                                    brain=decision.winner.item.brain,
+                                                    region=decision.winner.item.region,
+                                                    title=decision.winner.item.title,
+                                                    content=decision.winner.item.content,
+                                                    normalized_ratio=float(decision.winner.normalized_ratio),
+                                                    raw_ref=decision.winner,
+                                                )
+                                                if decision.winner is not None
+                                                else None
+                                            )
+                                            t_dec = await self._thalamus.evaluate_async(
+                                                task_goal=base_prompt[-300:],
+                                                clause=clause,
+                                                candidates=t_cands,
+                                                heuristic_fire=decision.fire,
+                                                heuristic_reason=decision.reason,
+                                                heuristic_winner=h_win,
+                                                clause_index=scans_count,
+                                            )
+                                            scan_payload.update(t_dec.to_telemetry())
                                         attribution.log_event(request_id, "subconscious_scan", scan_payload)
                                         await _emit_proxy(self.on_event, "subconscious_scan", scan_payload)
-                                        if decision.fire and decision.winner is not None:
-                                            winner_item = decision.winner.item
+
+                                        th_active = (
+                                            t_dec is not None
+                                            and self._thalamus is not None
+                                            and self._thalamus.config.mode in {"tier1", "tier2", "cascade"}
+                                        )
+                                        if th_active and t_dec is not None and t_dec.fire and t_dec.wrap_up_nudge:
+                                            intuitions_count += 1
+                                            pending_injection = f"\n\n{t_dec.wrap_up_nudge}"
+                                            gate.last_interrupt_token = estimate_tokens(accumulated_gen + pending_injection)
+                                            await _emit_proxy(
+                                                self.on_event,
+                                                "intuition",
+                                                {
+                                                    "request_id": request_id,
+                                                    "profile": profile,
+                                                    "kind": "wrap_up",
+                                                    "reason": t_dec.reason,
+                                                    "wrap_up_nudge": t_dec.wrap_up_nudge,
+                                                },
+                                            )
+                                            break
+
+                                        winner_cand: Candidate | None = None
+                                        if th_active and t_dec is not None:
+                                            if t_dec.fire and t_dec.winner is not None and t_dec.winner.raw_ref is not None:
+                                                winner_cand = t_dec.winner.raw_ref
+                                        elif decision.fire and decision.winner is not None:
+                                            winner_cand = decision.winner
+
+                                        if winner_cand is not None:
+                                            winner_item = winner_cand.item
                                             intuitions_count += 1
                                             wm.record_memory(winner_item, channel="subconscious")
                                             if injection_style == "inner_voice":
-                                                thought, cue = format_intuition_inner_voice(
-                                                    winner_item,
-                                                    max_tokens=self.config.gate.whisper_max_tokens,
-                                                    cue_mode=inner_voice_prompt_mode,
-                                                    has_links=bridge.has_neighbors(winner_item.id),
-                                                )
+                                                iv_fmt = (getattr(self.config.proxy, "inner_voice_format", "raw") or "raw").lower()
+                                                if t_dec is not None and t_dec.distilled_whisper:
+                                                    top_link = bridge.get_top_linked_neighbor(winner_item.id)
+                                                    linked_hint = (top_link[0], top_link[2]) if top_link else None
+                                                    thought = format_distilled_inner_voice(
+                                                        t_dec.distilled_whisper,
+                                                        winner_item.id,
+                                                        linked_hint=linked_hint,
+                                                        cue_mode=inner_voice_prompt_mode,
+                                                    )
+                                                    cue = ""
+                                                elif (t_dec is not None and t_dec.extra.get("literal_fallback_used")) or iv_fmt == "conversational":
+                                                    top_link = bridge.get_top_linked_neighbor(winner_item.id)
+                                                    linked_hint = (top_link[0], top_link[2]) if top_link else None
+                                                    thought, cue = format_intuition_inner_voice(
+                                                        winner_item,
+                                                        max_tokens=self.config.gate.whisper_max_tokens,
+                                                        cue_mode=inner_voice_prompt_mode,
+                                                        linked_hint=linked_hint,
+                                                        conversational=True,
+                                                    )
+                                                else:
+                                                    thought, cue = format_intuition_inner_voice(
+                                                        winner_item,
+                                                        max_tokens=self.config.gate.whisper_max_tokens,
+                                                        cue_mode=inner_voice_prompt_mode,
+                                                        has_links=bridge.has_neighbors(winner_item.id),
+                                                    )
                                                 pending_injection = f"\n\n{thought} {cue}" if cue else f"\n\n{thought}"
                                             else:
                                                 intuition_block = format_intuition_block(

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "callosa"
-version = "1.0.0"
+version = "2.0.0"
 description = "Stream-Interleaved Subconscious Memory Control and Multi-Brain Reasoning for Any Frozen LLM"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -19,12 +19,18 @@ dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
 ]
+thalamus = [
+    "onnxruntime>=1.18.0",
+    "tokenizers>=0.19.0",
+    "numpy>=1.26.0",
+]
 
 [project.scripts]
 callosa = "callosa.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["callosa*", "bench*"]
+include = ["callosa", "callosa.*", "bench", "bench.*"]
+exclude = ["bench_results*", "thalamus_training*", "docs*", "tests*", "release_assets*"]
 
 [tool.setuptools.package-data]
 callosa = ["gui_static/*"]

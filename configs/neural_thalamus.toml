@@ -1,0 +1,96 @@
+# Callosa v2.0.0 — Universal Neural Thalamus Cascade Profile (CPU-only, 0 GPU VRAM)
+# Download `tier1_nano_int8.zip` and `qwen3-0.6b-Q8_0.gguf` from the Callosa v2.0.0 release assets.
+# Per-model notes:
+#   - Qwen4-35B-A3B: use max_tokens >= 3500 to avoid long-reasoning truncation.
+#   - Inkling-2-Mini: terse fragment clauses benefit from slightly lower thresholds
+#     (tier1_tau_inject = 0.35, tier2_tau_inject = 0.20) if you run Inkling exclusively.
+#   - Mistral-5-Nano: hits 4/4 solved, 0/2 false walks with universal_gated out of the box.
+
+[locira]
+backend = "auto"
+server_url = "http://127.0.0.1:8777"
+enable_telemetry = true
+permanent_db_path = ""
+project_db_path = "./.locira/demo_memory.db"
+default_layers = ["permanent", "project"]
+upfront_top_k = 4
+subconscious_top_k = 6
+
+[monitor]
+min_clause_tokens = 24
+max_window_tokens = 40
+max_entity_anchors = 4
+
+[gate]
+cooldown_tokens = 150
+max_subconscious_interrupts = 6
+max_session_interrupts = 0
+whisper_max_tokens = 320
+conflict_boost = 1.25
+title_overlap_threshold = 0.45
+
+[gate.region_priority]
+amygdala = 1.60
+pfc = 1.40
+basal_ganglia = 1.25
+neocortex = 1.00
+temporal = 0.90
+occipital = 0.85
+hippocampus = 0.75
+
+[gate.thresholds]
+tau_amyg = 0.80
+tau_conflict = 0.74
+tau_pfc = 0.76
+tau_play = 0.78
+tau_neocortex = 0.54
+tau_bridge = 0.82
+tau_hipp = 0.88
+
+[verbs]
+max_conscious_calls = 4
+local_timeout_ms = 50
+http_timeout_ms = 250
+mem_max_tokens = 1200
+small_model_safe = false
+
+[transport]
+mode = "local_kv"
+submode = "b1"
+endpoint = "http://127.0.0.1:8080/v1/completions"
+model = "local"
+max_tokens = 4096
+temperature = 0.2
+
+[proxy]
+continuation_mode = "auto"
+cache_prompt = true
+enable_upfront_in_proxy = false
+hide_injected_xml_downstream = true
+injection_style = "inner_voice"
+inner_voice_format = "conversational"
+inner_voice_prompt_mode = "universal_gated"
+echo_inner_voice_downstream = false
+intercept_completions = true
+
+[thalamus]
+mode = "cascade"
+tier1_bundle_path = "thalamus_training/downloads/tier1_nano_int8.zip"
+tier1_threads = 4
+tier1_tau_inject = 0.45
+tier1_tau_loop = 0.65
+tier1_prefilter_ratio = 0.35
+tier1_top_k = 3
+tier1_timeout_ms = 60.0
+loop_min_streak = 2
+loop_min_clause = 5
+tier2_gguf_path = "thalamus_training/downloads/qwen3-0.6b-Q8_0.gguf"
+tier2_server_url = ""
+tier2_llama_server_bin = ""
+tier2_ctx_size = 2048
+tier2_cache_reuse = 0
+tier2_tau_inject = 0.35
+tier2_literal_fallback = true
+tier2_threads = 8
+tier2_timeout_ms = 1200.0
+fallback_to_heuristic = true

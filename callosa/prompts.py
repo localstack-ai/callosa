@@ -32,6 +32,18 @@ INNER_VOICE_ACTION_HEADER = """Your internal thinking has live memory access. Pa
 - If a surfaced note is unrelated, dismiss it in one phrase and stay focused on the task.
 - Emit [walk #ID] only when a relevant note is truncated or you need linked neighbors; never repeat a lookup or talk about the memory mechanism itself."""
 
+INNER_VOICE_CONVERSATIONAL_HEADER = """During internal reasoning, relevant lessons from your prior experience may come to mind naturally as brief first-person notes.
+- Weigh each note quickly against what you are doing right now: apply it if it fits, or move on without dwelling on it if unrelated.
+- If a note contradicts a formula, command, or assumption you just wrote, pause and double-check carefully before continuing.
+- When a note specifically names a linked playbook you want to inspect — for example `(linked fix: "..." — [walk #13152])` — you can emit `[walk #13152]` directly inside your thinking to pull that full playbook inline right away. Only walk when the titled note is directly relevant to your next step, and never repeat the same walk twice.
+- Never imitate, copy, or fabricate recalled notes or structured labels in your reasoning or final answer."""
+
+
+INNER_VOICE_UNIVERSAL_GATED_HEADER = """During internal reasoning, short lessons from your prior experience may appear inline.
+- Weigh each lesson quickly: apply it if relevant, ignore it if unrelated.
+- When a surfaced note includes an optional linked note like (optional linked note: "<title>" — emit [walk #ID] only if relevant), FIRST check the quoted title: emit `[walk #ID]` inside your thinking ONLY IF that title directly provides a needed specification for your current task. If the title is from an unrelated topic or you already have everything needed, IGNORE the link and DO NOT emit `[walk #ID]`.
+- Never echo raw TRIGGER:/FIX: labels or discuss this mechanism."""
+
 
 def get_inner_voice_header(mode: str = "standard") -> str:
     key = (mode or "standard").strip().lower()
@@ -39,6 +51,10 @@ def get_inner_voice_header(mode: str = "standard") -> str:
         return INNER_VOICE_SEAMLESS_HEADER
     if key == "action_first":
         return INNER_VOICE_ACTION_HEADER
+    if key == "conversational":
+        return INNER_VOICE_CONVERSATIONAL_HEADER
+    if key == "universal_gated":
+        return INNER_VOICE_UNIVERSAL_GATED_HEADER
     return INNER_VOICE_CONDITIONING_HEADER
 
 

@@ -1,31 +1,80 @@
-# Callosa (`v1.0`)
+# Callosa (`v2.0.0`)
 
-**Stream-Interleaved Subconscious Memory Control and Multi-Brain Reasoning for Any Frozen LLM.**
+**Stream-Interleaved Subconscious Memory Control, CPU-Only Neural Thalamus, and Multi-Brain Reasoning for Any Frozen LLM.**
 
-> **Companion Brain Engine:** [Locira](https://github.com/localstack-ai/locira) (`v1.1+`)
+> **Companion Brain Engine:** [Locira](https://github.com/localstack-ai/locira) (`v2.0.0+`)
 
 ---
 
-## Thesis
+## Thesis: Thinking *With* Brains, Not Before Them
 
-[Locira](https://github.com/localstack-ai/locira) keeps learned experience outside static weights inside a neuroanatomically organized, Mastery-Gated, bi-temporal memory engine (`1–11 ms` CPU recall). Yet today, most LLM integrations treat external memory like a passive filing cabinet: one upfront `recall()` call dumps a brief into the prompt, and the model reasons alone from there.
+[Locira `v2.0.0`](https://github.com/localstack-ai/locira) decouples **fluid reasoning** ($G_f$) from **crystallized domain expertise** ($G_c$) at turn boundaries via portable, CPU-native external brains (`1.24–11.01 ms` recall across seven neuroanatomical regions, governed by a cross-session **Mastery Gate**, bi-temporal `belief_triples`, and collision audits).
 
-**Callosa** (named after the *corpus callosum*, the high-bandwidth tract uniting separate brain hemispheres) is a **model-agnostic Cognitive Runtime** that places Locira **inside the live thinking stream** of *any* frozen LLM — local or cloud. While the LLM thinks inside `<think>...</think>`, Callosa runs a dual-channel loop:
+Yet decoupling at *turn boundaries* leaves three gaps during multi-step reasoning:
 
-1. **Conscious Inline Memory Verbs (`[walk #id]`, `[recall "..."]`, `[lineage #id]`):** The model can pause mid-thought inside `<think>` to pull the full untruncated root memory and linked neighbors (`[walk #8270]`), query memory (`[recall "topic"]`), or trace belief evolution (`[lineage #415]`), backed by sub-millisecond indexed SQLite graph walks (`0.6–1.2 ms` on `13k+` items / `307k+` edges). Legacy XML verbs (`<brain op="..." />`) remain available via `proxy.injection_style = "xml"`.
-2. **Subconscious Associative Monitor (First-Person Inner Voice):** Callosa listens asynchronously off the SSE critical path (1-slot coalesced) to completed *prose* thought clauses outside open code fences and shell heredocs, grounds pronouns using active `WorkingMemory.entity_anchors`, filters interrogative curiosity meta-questions, deduplicates concepts across compaction and retries, and runs a threshold-normalized **Metacognitive Interrupt Gate** ($\rho(m^\star) \ge 1.0$). Whenever reasoning drifts toward a known **Amygdala** hazard, matches a graduated **Basal Ganglia** (`3/3`) playbook, or collides with a superseded rule, Callosa defers to a clean prose sentence boundary and splices a varied, region-keyed first-person recollection mid-stream (without echoing injected text downstream to clients) — avoiding XML cloning loops and solving the *Metacognition Trap* where a model fails to query memory because it does not know what it forgot.
+- **Trajectory blindness:** Upfront recall executes before reasoning starts, missing pitfalls, version clashes, and limiting-case caveats that only surface mid-plan.
+- **The Metacognition Trap:** Delegating retrieval to outer tool calls assumes a model *knows what it forgot*. Frozen models are most overconfident right before repeating a prior mistake.
+- **The portability–coupling trade-off:** Weight-coupled retrieval ties learned expertise to a single model checkpoint.
+
+**Callosa `v2.0.0`** brings memory control **inside the live `<think>` stream** of any frozen LLM with **zero GPU VRAM overhead**:
+
+1. **Neural Thalamus Gate (`callosa/thalamus.py`, CPU-only, 0 VRAM):** A two-tier CPU cascade replaces brittle lexical thresholds:
+   - **Tier 1 (`tier1_nano_int8.zip`, `~174 MB`):** INT8 ONNX dual-head cross-encoder (`~18 ms` p50 on Ryzen 9 9950X) catching homonym noise, compliant thought polarity, and hesitation loops.
+   - **Tier 2 (`qwen3-0.6b-Q8_0.gguf`, `610 MB`):** Lossless-prefix CPU `llama-server` distiller emitting 1-token `SKIP` or a crisp first-person `INJECT:` / `WRAP_UP:` sentence, guarded by **critical-literal preservation** (`check_literal_preservation`) so exact flags, hex constants, ports, and `Header: value` pairs are never mangled.
+2. **Subconscious Push (Downstream-Hidden Inner Voice):** Completed prose clauses are scanned asynchronously off the SSE stream outside code fences and heredocs, then injected inside the model's first-person inner voice via KV-cache-preserving prefix continuation without echoing injected text downstream.
+3. **Conscious Pull (Inline Graph Traversal):** With the **`W4` `universal_gated`** prompt, surfaced memories expose optional titled links (`(optional linked note: "<title>" — emit [walk #ID] only if relevant).`) so models pull full root memories and causal neighbors (`[walk #ID]`, `[recall "..."]`, `[lineage #ID]`) in `0.6–1.2 ms` over indexed SQLite without spending an outer tool turn.
 
 ```mermaid
 flowchart LR
-    LLM["Frozen LLM (Any Local or Cloud Model)"] -->|"Live Thought Stream (&lt;think&gt; clauses)"| MON["Subconscious Monitor (Locira CPU Recall)"]
-    LLM -->|"Inline Verbs: [walk #id] / [recall ...] / [lineage #id]"| VERB["Cognitive Verb Interpreter"]
-    MON -->|"Candidate Hits + Curiosity Filter"| GATE["Metacognitive Interrupt Gate"]
-    GATE -->|"First-Person Inner Voice (KV-Preserved)"| LLM
-    VERB -->|"Full Root + Linked Neighbors (0.6-1.2 ms SQLite)"| LLM
-    MON & VERB <-->|"Mounted Layers (X-Locira-Layers)"| LOCIRA["Locira Brains (Permanent + Project + .ctxpack Sub-Brains)"]
-    LLM <-->|"Read / Compact"| WM["Structured Working Memory (PFC State)"]
-    GATE & VERB -->|"Fire-and-Forget Telemetry"| VIZ["Locira 3D Living Brain Viewer"]
+    LLM["Frozen LLM Policy (Local or Cloud)"] -->|"Live Prose Clauses (&lt;think&gt;)"| MON["Off-Path CPU Monitor"]
+    LLM -->|"Inline Pull: [walk #id] / [recall] / [lineage #id]"| VERB["Indexed Graph Walker (0.6-1.2 ms)"]
+    MON -->|"Candidates"| T1["Tier 1 INT8 ONNX\n(~18 ms CPU, 0 VRAM)"]
+    T1 -->|"INJECT_NOW or loop_streak >= 2\n(clause >= 5)"| T2["Tier 2 Qwen3-0.6B Q8_0\n(CPU llama-server + literal guard)"]
+    T1 & T2 -->|"First-Person Inner Voice\n(KV-Preserved, Downstream-Hidden)"| LLM
+    VERB -->|"Full Root + Linked Neighbors"| LLM
+    MON & VERB <-->|"Active Layers (X-Locira-Layers)"| LOCIRA["Locira v2.0.0"]
+    LLM <-->|"Read / Compact"| WM["Working Memory (Entity Anchors)"]
 ```
+
+---
+
+## Empirical Results (`Callosa v2.0.0` — Neural Thalamus)
+
+Earlier end-to-end Docker/Terminal-Bench 2.0 scorecards were retired from the README due to high container/timeout variance (`N=2` seeds) and a `98.7%`-untyped haystack brain. Below are the clean, leakage-free **OOD gate evaluations** and **live 3-model controlled ablations** (full tables and reproduction commands in [`BENCHMARK.md`](./BENCHMARK.md)).
+
+### 1. Offline Held-Out OOD Gate (`Ryzen 9 9950X CPU`, 0 GPU VRAM)
+
+| Gate Model | Size | CPU `p50` | `ood_test` Macro F1 | `coding-core-v1` F1 | `domain_warm_brain` F1 | Inkling OOD (`n=86`) F1 | Homonym FP |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Heuristic `MetacognitiveGate` | — | — | — | `0.211` | `0.226` | `0.383` | — |
+| `tier1_nano_int8` (`tau=0.35`) | `174 MB` zip | **`18.0 ms`** | **`0.8068`** (`n=4,956`) | `0.633` (`3.0×`) | `0.615` (`2.7×`) | `0.684` (`1.8×`) | **`0.0%`** |
+| `qwen3-0.6b-Q4_K_M` | `379 MB` | `152.5 ms` | `0.6874` (`n=300`) | `0.542` | `0.348` | `0.561` | `0.0%` |
+| **`qwen3-0.6b-Q8_0` (`tau=0.15`)** | **`610 MB`** | **`294.6 ms` SKIP / `932.0 ms` FIRE** | **`0.7805`** (`n=300`) | **`0.701` (`3.3×`)** | **`0.684` (`3.0×`)** | **`0.780` (`2.0×`)** | **`0.0%`** |
+| `qwen3-1.7b-Q4_K_M` | `1.06 GB` | `371.4 ms` | `0.6141` (`n=300`) | `0.056` | `0.054` | `0.000` | `0.0%` |
+| `qwen3-1.7b-Q8_0` (`tau=0.35`) | `1.75 GB` | `800.5 ms` | `0.7705` (`n=300`) | `0.595` | `0.667` | `0.716` | `0.0%` |
+
+*`Q4_K_M` collapsed recall on small gate models (dropping `1.7B` greedy Inkling OOD to `0.000` F1); switching to **`Q8_0` + first-token `n_probs` calibration (`SKIP`/`IN`/`WR`)** made `qwen3-0.6b-Q8_0` both faster and more accurate than `1.7B`.*
+
+### 2. Live 3-Model Controlled Evaluation (`Round 1 → Round 2/3`)
+
+Executed sequentially across three distinct model families using `configs/neural_thalamus.toml` (`T1=0.45`, `T2=0.35`, `loop_min_clause=5`, `tier2_literal_fallback=true`, `W4` `universal_gated`, `max_tokens=3500`):
+
+| Metric | `Qwen4-35B-A3B-Unbound` | `Inkling-2-Mini-IQ4R` | `Mistral-5-Nano-Uncensored` |
+| :--- | :---: | :---: | :---: |
+| **S1 Causal: Bare Control** | `1/8` → `1/8` | `0/8` → `1/8` | `0/8` → `1/8` |
+| **S1 Causal: `2_conv_iv`** | `4/8` → **`6/8`** | `5/8` → **`6/8`** | `8/8` → `5/8` |
+| **S1 Causal: `4_hybrid_universal`** | — → **`6/8`** (`8/8` inj) | — → `1/8` (`3/8` inj) | — → **`5/8`** (R2) / `4/8` (R3) |
+| **S2 `W4_universal_gated` Walk** | `4/4 w, 4/4 s, 2/2 FP` | `4/4 w, 2/4 s, 2/2 FP` | **`4/4 w, 4/4 s, 0/2 FP`** |
+| **S3a Homonym FP** | `13.3%` → **`6.9%` (−48%)** | `13.5%` → **`2.7%` (−80%)** | `16.8%` → **`8.7%` (−48%)** |
+| **S3b Forced Distractors** | **`2/2`** | **`2/2`** | **`2/2`** |
+| **S3c Polarity FP** | `27.7%` → **`7.8%` (−72%)** | `4.5%` → **`0.0%` (−100%)** | `36.0%` → **`10.7%` (−70%)** |
+| **S3d Loop Break (`loop2`)** | `8990→5739r` (`0→1752c`) | `loop1`: `4541→3958r` | `4889→1007r` (**−79%**) |
+| **Boilerplate Echoes (`TRIGGER:/FIX:`)** | **`0`** | **`0`** | **`0`** |
+
+- **Per-model notes:**
+  - **`Qwen4-35B-A3B`:** Best everyday balance (`6/8` on `4_hybrid_universal`, `4/4` post-walk solve); keep `max_tokens >= 3500` so reasoning does not truncate. Still eagerly walks irrelevant links (`2/2` FP).
+  - **`Mistral-5-Nano`:** Only model hitting a perfect `4/4` walk, `4/4` solve, `0/2` false walks under `W4_universal_gated` and strong deadlock loop compression (`−79%`). Handles closing `[/THINK]` continuation tags cleanly in `callosa/proxy.py`.
+  - **`Inkling-2-Mini`:** Lowest false-alarm rates (`2.7%` homonym, `0.0%` polarity). Because its thought clauses are terse fragments, `T1=0.45 / T2=0.35` only triggered on `3/8` S1 tasks — lower to `tier1_tau_inject = 0.35`, `tier2_tau_inject = 0.20` if running Inkling exclusively.
 
 ---
 
@@ -36,17 +85,33 @@ git clone https://github.com/localstack-ai/callosa.git
 cd callosa
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,thalamus]"
 ```
 
-Run the unit + integration test suite and the deterministic 5-arm ablation benchmark:
+Run the full unit + integration test suite:
 
 ```bash
 pytest -v
-callosa bench --transport mock --arms 0,1,2,3,4
 ```
 
-*(If `locira` is installed on `PATH` or `~/.local/bin/locira`, `tests/test_locira_integration.py` automatically spins up an isolated ephemeral `locira ui` server against a temporary `LOCIRA_HOME` to test live HTTP recall, graph walks, telemetry, and MCP outcome reporting without touching your user brain stores.)*
+### Enable the `v2.0.0` Neural Thalamus Cascade (CPU-Only, 0 VRAM)
+
+Download the two release assets from the `v2.0.0` release page (verified against `SHA256SUMS.txt`):
+- `tier1_nano_int8.zip` (`174 MB`) — INT8 ONNX dual-head cross-encoder
+- `qwen3-0.6b-Q8_0.gguf` (`610 MB`) — Qwen3-0.6B `Q8_0` distiller (requires `llama-server` on `PATH` or `tier2_llama_server_bin` set; falls back to `llama-cpp-python` if installed)
+
+Place them under `thalamus_training/downloads/` (or set `CALLOSA_THALAMUS_TIER1_BUNDLE` / `CALLOSA_THALAMUS_TIER2_GGUF`), then load [`configs/neural_thalamus.toml`](./configs/neural_thalamus.toml):
+
+```bash
+callosa ui --config configs/neural_thalamus.toml
+```
+
+Supported `[thalamus]` modes:
+- `"off"` *(default in `configs/default.toml`)* — Zero extra dependencies or overhead; classic heuristic gate.
+- `"shadow"` — Runs Tier 1 asynchronously and emits additive `thalamus_*` telemetry without changing decisions.
+- `"tier1"` — Active INT8 ONNX gating (`~18 ms` p50 CPU).
+- `"tier2"` — Standalone GGUF decision + distillation.
+- `"cascade"` *(default in `configs/neural_thalamus.toml`)* — Tier 1 filters ~85–95% of scans in `~18 ms`; invokes Tier 2 `Q8_0` only on approved injects or loop streaks (`>= 2` after `clause >= 5`), with `tier2_literal_fallback = true`.
 
 ---
 
@@ -54,47 +119,31 @@ callosa bench --transport mock --arms 0,1,2,3,4
 
 ### 1. Locira Memory Backend (`[locira]`)
 Callosa supports `backend = "auto" | "http" | "sqlite"`:
-- **Live HTTP/MCP + 3D Brain UI:** Run `locira ui` (default `http://127.0.0.1:8777`). Callosa auto-discovers `~/.locira/ui-runtime.json` (respecting `LOCIRA_HOME` and `CALLOSA_LOCIRA_URL`), sends `X-Locira-Layers`, and emits live `POST /v1/telemetry/event` pulses (`recall_start`, `convergence`, `spreading_edge`) plus two-level outcome attribution (`locira_report_outcome` via `/mcp`).
-- **Direct Read-Only SQLite WAL:** Point `permanent_db_path` and `project_db_path` (or `CALLOSA_PERMANENT_DB` / `CALLOSA_PROJECT_DB`) at your SQLite WAL stores for sub-5 ms `?mode=ro` scans across both Locira's native schema and Callosa's benchmark schema.
-- **Standalone Demo Brain:** Create a self-contained SQLite WAL demo store with:
-  ```bash
-  callosa init-demo-brain --db ./.locira/demo_memory.db
-  ```
+- **Live HTTP/MCP + 3D Brain UI:** Run `locira ui` (default `http://127.0.0.1:8777`). Callosa auto-discovers `~/.locira/ui-runtime.json` (respecting `LOCIRA_HOME` and `CALLOSA_LOCIRA_URL`), sends `X-Locira-Layers`, and emits live telemetry pulses plus two-level outcome attribution (`locira_report_outcome` via `/mcp`).
+- **Direct Read-Only SQLite WAL:** Point `permanent_db_path` and `project_db_path` (or `CALLOSA_PERMANENT_DB` / `CALLOSA_PROJECT_DB`) at SQLite WAL stores for sub-5 ms `?mode=ro` scans.
+- **Standalone Demo Brain:** `callosa init-demo-brain --db ./.locira/demo_memory.db`
 
 ### 2. Mode A — Local KV-Preserved Streaming (`llama-server` / vLLM)
-Expose `/v1/completions` with prompt/prefix caching enabled:
-
 ```bash
-llama-server -m /path/to/model.gguf --host 127.0.0.1 --port 8080 -c 8192
-
 callosa run "Plan a zero-downtime migration to drop legacy_token from users" \
   --arm 3 \
+  --config configs/neural_thalamus.toml \
   --transport local_kv \
   --endpoint http://127.0.0.1:8080/v1/completions \
   --model local \
   --db ./.locira/demo_memory.db
 ```
 
-`LocalKVTransport` streams with `cache_prompt=True` and uses an **Append-Forward Policy** when an `<intuition>` or `<mem>` block is injected, preserving KV-cache prefix blocks across mid-thought interrupts.
-
 ### 3. Mode B — Universal Chat APIs (`b1` & `b2`)
-Set your provider key (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, or `ANTHROPIC_API_KEY`):
+Set `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, or `ANTHROPIC_API_KEY`:
 
 ```bash
-# Mode B1 (visible CoT / reasoning_content stream)
+# Mode B1 (visible reasoning_content stream)
 callosa run "Audit our webhook retry worker before increasing concurrency" \
   --transport universal_api \
   --submode b1 \
   --endpoint https://openrouter.ai/api/v1/chat/completions \
   --model deepseek/deepseek-r1 \
-  --db ./.locira/demo_memory.db
-
-# Mode B2 (opaque or signed CoT via bounded continuation turns)
-callosa run "Audit our webhook retry worker before increasing concurrency" \
-  --transport universal_api \
-  --submode b2 \
-  --endpoint https://api.openai.com/v1/chat/completions \
-  --model gpt-4.1 \
   --db ./.locira/demo_memory.db
 ```
 
@@ -102,109 +151,38 @@ callosa run "Audit our webhook retry worker before increasing concurrency" \
 
 ## Configuration Profiles
 
-- [`configs/default.toml`](./configs/default.toml) — Default tuned production profile (`echo_inner_voice_downstream = false`, `whisper_max_tokens = 320`, `cooldown_tokens = 150`, `max_subconscious_interrupts = 6`, `max_session_interrupts = 0`, `tau_amyg = 0.80`, `tau_neocortex = 0.54`, `max_conscious_calls = 4`, `mem_max_tokens = 1200`, `inner_voice_prompt_mode = "standard"`).
-- [`configs/long_form.toml`](./configs/long_form.toml) — Tuned for long-form derivations & research synthesis (`cooldown_tokens = 180`, `whisper_max_tokens = 180`, `max_tokens = 16384`).
+- [`configs/neural_thalamus.toml`](./configs/neural_thalamus.toml) — **`v2.0.0` Universal Neural Thalamus profile** (`mode = "cascade"`, `tier1_tau_inject = 0.45`, `tier2_tau_inject = 0.35`, `loop_min_clause = 5`, `tier2_literal_fallback = true`, `inner_voice_format = "conversational"`, `inner_voice_prompt_mode = "universal_gated"`).
+- [`configs/default.toml`](./configs/default.toml) — Heuristic-only default (`thalamus.mode = "off"`, `echo_inner_voice_downstream = false`, `whisper_max_tokens = 320`, `cooldown_tokens = 150`, `tau_amyg = 0.80`, `tau_neocortex = 0.54`).
+- [`configs/long_form.toml`](./configs/long_form.toml) — Tuned for long-form derivations & research synthesis.
 
-Pass any profile via `--config configs/long_form.toml` (or `--callosa-config <path>` on `callosa hermes-bench`).
+Environment overrides supported by `CallosaConfig.load()`:
+`CALLOSA_PERMANENT_DB`, `CALLOSA_PROJECT_DB`, `CALLOSA_LOCIRA_URL`, `CALLOSA_LOCIRA_BACKEND`, `CALLOSA_THALAMUS_MODE`, `CALLOSA_THALAMUS_TIER1_BUNDLE`, `CALLOSA_THALAMUS_TIER2_GGUF`, `CALLOSA_THALAMUS_TIER2_URL`, `CALLOSA_THALAMUS_LLAMA_SERVER_BIN`.
 
 ---
 
-## Hermes Agent Integration & Benchmark Notes
+## Hermes Integration (Live Interactive Use)
 
-No upstream edits to Hermes (`~/.hermes/hermes-agent`) are required. All Hermes compatibility is implemented via isolated per-task `HERMES_HOME` config, Callosa's OpenAI-compatible proxy, and the `bench/hermes_bench/` runner.
-
-### Fresh Hermes Install Setup (Live Interactive Use)
-
-If Locira is already set up in Hermes and you point your model at the Callosa proxy, only these keys in `~/.hermes/config.yaml` are needed:
+No upstream edits to Hermes (`~/.hermes/hermes-agent`) are required. Point Hermes at the Callosa proxy in `~/.hermes/config.yaml`:
 
 ```yaml
 model:
-  default: Qwen4-35B-A3B-Unbound          # your reasoning model
-  provider: callosa-proxy                 # or custom
-  base_url: http://127.0.0.1:8790/v1      # Callosa proxy URL (must match custom_providers/providers if named)
-  api_mode: chat_completions              # required so Callosa can intercept /v1/chat/completions reasoning streams
+  default: Qwen4-35B-A3B-Unbound
+  provider: callosa-proxy
+  base_url: http://127.0.0.1:8790/v1
+  api_mode: chat_completions
 
 agent:
-  reasoning_effort: medium                # required (any non-off level so reasoning_content streams to Callosa)
-  max_turns: 60                           # recommended for multi-step coding tasks
+  reasoning_effort: medium
+  max_turns: 60
 
 memory:
   memory_enabled: true
   provider: locira
-  locira_sync_turns: false                # recommended: prevents raw chat transcripts from flooding Callosa recall
-  prefetch_spill_enabled: false           # recommended: keeps Turn-0 prompt compact and KV-cache-friendly
+  locira_sync_turns: false
+  prefetch_spill_enabled: false
 ```
 
-Recommended matching settings on the Callosa side (`configs/default.toml` or Callosa Studio):
-- `proxy.enable_upfront_in_proxy = false` — avoids double-injecting Turn-0 memory alongside Hermes's Locira plugin.
-- `proxy.echo_inner_voice_downstream = false` — keeps injected memories inside the model's `prefix: true` thinking without feeding them into Hermes's `RunawayStreamWatch` repetition detector.
-- `proxy.cache_prompt = true` *(plus `checkpoint-slots: 32` / `checkpoint-dtype: bf16` on Radiance-class inference servers for high KV cache hit rates)*.
-
-> **Tip:** Toggling routing in Callosa Studio (`callosa/hermes_bridge.py`) updates both `model.base_url` and any matching `providers`/`custom_providers` entry automatically while saving a one-time `config.yaml.callosa.bak` backup. The Docker, `--yolo`, toolset-restriction, and `HERMES_HOME` isolation notes below are **benchmark-only** and not required for normal interactive use.
-
-### Running the 3-Arm Hermes Benchmark & Sample Brain
-
-See [`BENCHMARK.md`](./BENCHMARK.md) for full methodology, all verified SWE-bench Verified Mini & Terminal-Bench 2.0 results, and the zero-peeking blind domain study (`14` in-domain + `6` untrained controls).
-
-```bash
-# Reproduce the pinned 20-task TB2 study with your own model + bundled 312-item sample brain (146 KB)
-callosa hermes-bench \
-  --preset tb2-20-domain-study \
-  --warm-brain bench/presets/tb2-domain-sample-312.ctxpack \
-  --model <YOUR_MODEL> \
-  --endpoint <YOUR_OPENAI_COMPAT_BASE_URL> \
-  --output-dir bench_results/my_tb2_study
-
-# Or run passthrough (Run 1) first, then warm Locira + Callosa (Runs 2 & 3)
-callosa hermes-bench --preset tb2-20-domain-study --runs 1 --model <YOUR_MODEL> --endpoint <YOUR_ENDPOINT> --output-dir bench_results/my_tb2_study
-callosa hermes-bench --preset tb2-20-domain-study --runs 2,3 --warm-brain bench/presets/tb2-domain-sample-312.ctxpack --model <YOUR_MODEL> --endpoint <YOUR_ENDPOINT> --output-dir bench_results/my_tb2_study --resume
-
-# Stratified forensic audit (In-Domain vs Out-of-Domain Controls + Mid-Thought Delta Recall)
-python bench/analyze_domain_study.py bench_results/my_tb2_study
-
-# SWE-bench Verified Mini (10 stratified django/sphinx tasks) with a warm Locira brain
-callosa hermes-bench \
-  --suite swebench-verified-mini \
-  --limit 10 \
-  --max-turns 35 \
-  --run-budget 300 \
-  --model Qwen4-35B-A3B-Unbound \
-  --warm-brain coding-core-v1 \
-  --output-dir bench_results/swebench_mini_10_coder
-```
-
-Outputs `SUMMARY.md`, `results.json`, `report.html`, `checkpoint.json`, and `proxy_metrics.jsonl` across Run 1 (Stock Hermes + Cold Locira), Run 2 (Stock Hermes + Warm Locira), and Run 3 (Hermes + Callosa `Arm 3` + Warm Locira).
-
-### 1. Isolated Hermes `config.yaml` (`bench/hermes_bench/hermes_runner.py`)
-- **Model routing:** `model.provider: custom`, `model.base_url` pointed at the local Callosa/metering proxy, `model.api_mode: chat_completions`.
-- **Docker terminal backend:** `terminal.backend: docker`, `container_persistent: true`, `docker_mount_cwd_to_workspace: false`, and `docker_extra_args: ["--label", "callosa-bench-session=<token>"]` for deterministic per-task verification and cleanup.
-- **Minimal toolsets & Locira isolation:** Restricts CLI toolsets to `["file", "terminal", "todo", "memory"]`, enables `plugins.enabled: ["locira"]`, sets `memory.provider: locira` with `locira_sync_turns: false`, and uses isolated per-task `HERMES_HOME` + `LOCIRA_HOME` with shared read-only `LOCIRA_MODELS_DIR` so `~/.hermes` and `~/.locira` are never modified.
-- **No synthetic failure notes:** `record_leakage_safe_episode_memory` only records workflow lessons on passing Run 1 episodes; synthetic `"Run1 ... unsolved"` fallback notes were removed after they became top false-positive `amygdala` warnings on unrelated tasks.
-
-### 2. Hermes Gateway Daemon Cleanup (`_stop_task_hermes_gateway`)
-- `hermes chat -Q --oneshot` spawns a background `hermes gateway run --quiet --idle-exit` daemon keyed by `HERMES_HOME` path (`/run/user/<uid>/hermes-gw-<hash>/control.sock`).
-- If a run is killed and the same `--output-dir` is reused, surviving daemons hold `control.sock` and an unlinked `state.db`, causing `StateDbReplacedError` and instant 0-token failures.
-- `run_hermes_task` calls `_stop_task_hermes_gateway()` **before** invoking `hermes chat` and inside `finally:` afterwards (`hermes gateway stop` plus a `/proc/<pid>/environ` sweep matching only the exact isolated `task_hermes_home`, never `~/.hermes`).
-
-### 3. Hermes Docker Sandbox Gotchas (`bench/hermes_bench/suites.py`)
-- **`/tmp` `tmpfs` shadows `docker cp`:** Hermes launches containers with `--tmpfs /tmp:rw,nosuid,size=512m`, so `docker cp ... :/tmp/swebench_test.patch` lands on the underlying image layer invisible to the running container. The verifier pipes `test_patch` over `stdin` instead (`docker exec -i -w /testbed <cid> git apply -`) with an `--ignore-space-change --ignore-whitespace` fallback.
-- **No `--allow-empty`:** Older `git` inside SWE-bench containers rejects `--allow-empty`; it was removed.
-- **Empty new files in `test_patch`:** `_extract_patch_files()` parses `diff --git a/... b/...` headers in addition to `--- a/` / `+++ b/` so empty newly-created files (e.g., `tests/roots/test-toctree-index/conf.py` in `sphinx-doc__sphinx-10673`) are cleaned per-file via `git checkout --` with `rm -f` fallback before applying the gold test patch.
-- **Django docstring test names:** `_django_test_modules()` derives clean `./tests/runtests.py` module names from `test_patch` instead of passing raw `PASS_TO_PASS` docstring strings (e.g., `'Ref #22047.'`).
-- **Root-owned sandbox dirs on cleanup:** Docker writes root-owned files under `<hermes_home>/sandboxes/docker/default/home`. If deleting old result directories manually as a non-root user hits `Permission denied`, remove them with `docker run --rm -v <bench_results>:/cleanup <image> rm -rf /cleanup/<run_dir>`.
-
-### 4. Hermes `RunawayStreamWatch`, XML Cloning & KV Cache Fixes
-- **Mid-sentence continuation cues (`callosa/proxy.py`):** Ending an assistant `prefix: True` reasoning continuation on `</intuition>\n` causes hybrid models (`Qwen4-35B-A3B-Unbound`) to clone `<intuition>` blocks back-to-back and trip Hermes's 16k-char `RunawayStreamWatch` (`Stream cut: the reasoning turned into a runaway repetition loop`). Appending a mid-sentence cue with no trailing newline (`"Weighing memory #... above against the current task, "`, `"Using the memory lookup above, "`, `"Skipping that duplicate lookup and continuing my analysis: "`) eliminated XML cloning (`0` leaks across all 10 Run 3 `v3` tasks).
-- **Removed XML templates & embedded verb triggers (`callosa/prompts.py`, `callosa/verbs.py`, `callosa/proxy.py`):** Removed the `<intuition id="412" ...>` few-shot XML example from `STREAM_CONDITIONING_HEADER`, removed literal `<brain op="walk" .../>` tags from `format_intuition_block()` truncation hints, added `_strip_xml_memory_blocks()` before `_BRAIN_TAG_COMPLETE_RE` matching, and added a single-dedup-per-turn guard (`deduped_verbs_this_turn`) so duplicate `<brain/>` tags cannot loop.
-- **Hermes tool-name filtering (`callosa/working_memory.py`, `callosa/monitor.py`):** Filters Hermes tool names (`write_file`, `read_file`, `patch_file`, `search_files`, `list_files`, `terminal`, `execute_code`, `memory_recall`, `memory_remember`, `memory_lesson_add`, `memory_lesson_outcome`, `apply_patch`, `run_command`, `todo`) from entity anchors and grounded clause queries.
-- **KV prefix stability & Radiance checkpointing (`callosa/proxy.py`):** `WorkingMemory` is anchored on the first user message so `messages[0]` remains byte-identical across turns (~90% KV cache hit rate with Radiance `checkpoint-slots: 32`, `checkpoint-dtype: bf16`).
-- **Disconnect cancellation & token cap (`bench/hermes_bench/metering_proxy.py`, `bench/hermes_bench/runner.py`):** Captures `task_id` at `do_POST` entry (preventing cross-task misattribution), cancels in-flight upstream futures on SSE disconnect (`OSError`) and via `cancel_in_flight()` in `run_hermes_task`'s `finally:` block, and enforces `max_completion_tokens=24576` identically across Runs 1–3 so runaway turns cannot lock the GPU into the next task.
-- **First-person inner-voice injection, varied leads & inline `[walk #id]` verbs (default):** `proxy.injection_style = "inner_voice"` with `echo_inner_voice_downstream = false` keeps injected memories inside the model's `prefix: true` thinking without feeding `TRIGGER:/FAILURE:/FIX:/VERIFY:` blocks into Hermes's `RunawayStreamWatch` repetition detector. Region-keyed first-person leads rotate deterministically by `item.id` with zero repeated trailing boilerplate cues (preventing induction-head copy-lock); `(related notes: [walk #ID]).` is appended only when `LociraBridge.has_neighbors()` finds active edges. Unclosed/complete hint strings and unclosed mid-stream code spans are stripped before verb matching (`_detect_newly_completed_verb()` strips the full segment rather than a 400-char window). Legacy XML mode remains available via `injection_style = "xml"`.
-- **Non-blocking async scans, mid-code guard & deferred prose injection (`callosa/monitor.py`, `callosa/proxy.py`):** Background `asyncio.Task` scans run off the SSE stream (1-slot coalesced). `CodeContextTracker.feed_prose()` strips open Markdown code fences and shell heredocs line-by-line (even inside multi-line chunks), `is_code_line()` / `is_code_like_clause()` / `at_safe_injection_boundary()` prevent injecting prose mid-code or mid-word, and pending intuitions defer until a clean prose sentence boundary. Once `tool_calls` deltas appear or `finish_reason == "length"` is hit, Callosa never drops tool calls or triggers extra post-`length` resume passes.
-- **Compaction-safe dedup, content similarity & aborted-stream metering (`callosa/gate.py`, `callosa/proxy.py`, `bench/hermes_bench/metering_proxy.py`):** `_stable_sys_key()` carries delivered IDs, titles, and content snippets across `[CONTEXT COMPACTION]` and immediate retries after `length`/`aborted`, while disabling subconscious/verb scans on internal compaction-summarizer helper requests. `MetacognitiveGate` adds light plural normalization, 3-token title overlap coefficient, and content-token Jaccard similarity (`>= 0.40` suppress, `>= 0.28` `0.55×` penalty) to block near-duplicate warning floods without suppressing distinct domain notes. Aborted SSE streams flush partial `proxy_request_complete` (`finish_reason="aborted"`, `aborted=True`) with exact trace parity.
-- **Uncapped SQLite graph walk & official TB2 timeout support (`callosa/locira_bridge.py`, `callosa/verbs.py`, `bench/hermes_bench/`):** `_targeted_sqlite_walk(..., include_root=True)` uses indexed `edges(src_id, rel)` / `edges(dst_id, rel)` lookups (`0.6–1.2 ms` on `13k+` items / `307k+` edges) and `format_mem_inner_voice()` never truncates the walk root (`mem_max_tokens = 1200`). `callosa hermes-bench` accepts `--run-budget 0` (respecting official unclamped per-task TB2 `900s–3600s` timeouts and scaling `terminal.timeout`) and `--callosa-config <toml>` (preserving explicit overrides without auto-tuning).
-- **Large-brain gating & curiosity filtering (`callosa/gate.py`, `callosa/config.py`, `configs/default.toml`):** Filters interrogative curiosity meta-questions (`Why ...?`, `Does ...?`, `Can a ...?`, while keeping concrete warnings like `"Do not ..."`) in `score_candidate()`. `gate.can_fire_now()` short-circuits `budget`, `cooldown`, and `session_budget` before issuing HTTP Locira recalls. Promoted `configs/default.toml` defaults: `min_clause_tokens=24`, `max_window_tokens=40`, `cooldown_tokens=150`, `max_subconscious_interrupts=6`, `max_session_interrupts=0`, `whisper_max_tokens=320`, `tau_amyg=0.80`, `tau_neocortex=0.54`, `max_conscious_calls=4`, `mem_max_tokens=1200`.
-- **Hardened container & process-group teardown (`bench/hermes_bench/hermes_runner.py`):** Runs `hermes chat` in its own process group (`start_new_session=True`), stops the isolated task gateway before removing containers, retries `docker kill` + `docker rm -f -v` with timeout suppression and backoff, and sweeps any remaining session-prefix containers via `cleanup_containers_by_prefix()`.
+Keep `proxy.enable_upfront_in_proxy = false`, `proxy.echo_inner_voice_downstream = false`, and `proxy.cache_prompt = true` on the Callosa side. Toggling routing in Callosa Studio (`callosa ui`) backs up `config.yaml.callosa.bak` automatically.
 
 ---
 
@@ -212,11 +190,12 @@ Outputs `SUMMARY.md`, `results.json`, `report.html`, `checkpoint.json`, and `pro
 
 | Command | Description |
 | :--- | :--- |
-| `callosa init-demo-brain --db PATH` | Creates a Locira-compatible SQLite WAL database with sample multi-region memories and causal edges. |
-| `callosa run PROMPT [OPTIONS]` | Executes a single task through the Callosa runtime (`--arm 0..4`, `--transport local_kv\|universal_api\|mock`, `--brains permanent,project`). |
+| `callosa ui [--config PATH]` | Starts Callosa Studio web UI & OpenAI-compatible cognitive proxy (`127.0.0.1:8788`). |
+| `callosa init-demo-brain --db PATH` | Creates a Locira-compatible SQLite WAL database with sample memories and causal edges. |
+| `callosa run PROMPT [OPTIONS]` | Runs a single task (`--arm 0..4`, `--transport local_kv\|universal_api\|mock`, `--brains permanent,project`). |
 | `callosa chat [OPTIONS]` | Interactive multi-turn REPL preserving `WorkingMemory` across turns. |
-| `callosa bench [OPTIONS]` | Runs the 5-arm ablation benchmark across `Suites 1–4`, verifies non-telegraphing pre-checks, computes McNemar exact $p$-values & bootstrap 95% CIs (`H1`–`H5`), and writes `SCORECARD.md`. |
-| `callosa hermes-bench [OPTIONS]` | Runs the 3-arm Hermes + Locira + Callosa benchmark on `terminal-bench-2` or `swebench-verified-mini`, supporting `--preset <name\|path>` and `.ctxpack` / directory / named `--warm-brain` inputs. |
+| `callosa bench [OPTIONS]` | Deterministic 5-arm ablation runner (`Suites 1–4`, McNemar exact $p$-values, bootstrap CIs). |
+| `callosa hermes-bench [OPTIONS]` | Retained optional 3-arm Hermes harness (scorecards removed from `BENCHMARK.md` in `v2.0.0`). |
 | `callosa trace PATH` | Pretty-prints a recorded `traces/<run_id>.jsonl` file. |
 
 ---
@@ -225,54 +204,35 @@ Outputs `SUMMARY.md`, `results.json`, `report.html`, `checkpoint.json`, and `pro
 
 ```text
 callosa/
-├── BENCHMARK.md                   # Reproducible methodology, verified results & sample-brain guide
+├── BENCHMARK.md                   # v2.0.0 OOD + 3-model benchmark report & repro guide
 ├── configs/
-│   ├── default.toml               # Default runtime, inner-voice proxy, gate & transport settings
+│   ├── neural_thalamus.toml       # v2.0.0 Universal Neural Thalamus cascade profile
+│   ├── default.toml               # Heuristic default (thalamus.mode = "off")
 │   └── long_form.toml             # Long-form reasoning & derivation profile
 ├── callosa/
-│   ├── attribution.py             # JSONL trace logger + two-level Mastery Gate feedback
-│   ├── cli.py                     # CLI entrypoint (`callosa`)
-│   ├── config.py                  # TOML + environment configuration models
-│   ├── gate.py                    # Threshold-normalized MetacognitiveGate + curiosity/topic/session dedup
-│   ├── hermes_bridge.py           # Surgical Hermes profile routing & restore helper
-│   ├── locira_bridge.py           # Dual HTTP/MCP + sub-ms indexed SQLite walk bridge & 3D telemetry
-│   ├── models.py                  # Core Pydantic data models
-│   ├── monitor.py                 # Clause boundary buffer + entity-grounded scan query builder
-│   ├── prompts.py                 # Inner-voice & legacy XML stream-conditioning headers
-│   ├── proxy.py                   # OpenAI-compatible streaming proxy + prefix continuation & hint stripping
-│   ├── runtime.py                 # Arm 0–4 orchestrator + Cognitive Council (Arm 4)
-│   ├── verbs.py                   # Inline [walk #id] / [recall "..."] & legacy <brain .../> parser/formatters
-│   ├── working_memory.py          # Bounded PFC state + entity_anchors extraction
-│   └── transport/
-│       ├── base.py                # Async TransportAdapter protocol
-│       ├── local_kv.py            # Mode A KV-preserved completions adapter
-│       ├── universal_api.py       # Mode B1 / B2 chat completions adapter
-│       └── mock.py                # Deterministic streaming simulator for CI
-├── bench/
-│   ├── hermes_bench/              # 3-arm Hermes + Locira + Callosa public benchmark harness
-│   ├── presets/                   # Pinned 20-task TB2 preset, blind corpus JSON & 312-item .ctxpack
-│   ├── build_blind_domain_brain.py # Zero-peeking blind domain brain builder
-│   ├── analyze_domain_study.py    # Stratified In-Domain vs Control + delta-recall analyzer
-│   ├── runner.py                  # 5-arm benchmark runner + pre-check gates + H1-H5 scorecard
-│   ├── stats.py                   # Exact paired McNemar test + bootstrap CI + percentiles
-│   ├── flashy_brain_demo.py       # Executable Before/After domain-brain demo
-│   ├── showcase_eval.py           # Executable trap & multi-hop showcase eval
-│   └── suites/                    # Suites 1-4 (Traps, Multi-Hop, Cross-Brain, Distractors)
+│   ├── thalamus.py                # CPU-only Tier 1 ONNX + Tier 2 GGUF coordinator (shared backends)
+│   ├── proxy.py                   # OpenAI-compatible streaming proxy + [THINK] & W4 hint stripping
+│   ├── prompts.py                 # Inner-voice headers including W4 universal_gated
+│   ├── verbs.py                   # Inline [walk #id] / distilled & conversational formatters
+│   ├── config.py                  # TOML + env configuration models (incl. [thalamus])
+│   ├── gate.py                    # Threshold-normalized MetacognitiveGate + dedup
+│   ├── gui_server.py              # Callosa Studio HTTP/SSE server & TOML serializer
+│   ├── hermes_bridge.py           # Surgical Hermes profile routing helper
+│   ├── locira_bridge.py           # Dual HTTP/MCP + sub-ms indexed SQLite walk bridge
+│   ├── monitor.py                 # Clause boundary buffer + code/heredoc guard
+│   ├── runtime.py                 # Arm 0-4 orchestrator + Cognitive Council
+│   ├── attribution.py             # JSONL trace logger + Mastery Gate feedback
+│   └── working_memory.py          # Bounded PFC state + entity_anchors extraction
+├── thalamus_training/             # Training pipeline, multi-model eval harness & HTML report builder
+├── bench/                         # Retained optional CLI benchmark runners
 └── tests/
-    ├── test_callosa.py            # Unit tests for gate, curiosity filter, inner voice & bracket verbs
-    ├── test_hermes_bench.py       # Unit tests for SWE-bench/TB2 adapters, presets, metering & cleanup
-    ├── test_locira_integration.py # Live ephemeral Locira HTTP/MCP/WAL & targeted SQLite walk tests
-    └── test_proxy.py              # Unit tests for proxy routing, inner voice, dedup, cues & metering
+    ├── test_thalamus.py           # v2.0.0 Neural Thalamus, W4, config round-trip & proxy tests
+    ├── test_proxy.py              # Proxy routing, inner voice, dedup, cues & metering tests
+    ├── test_callosa.py            # Gate, curiosity filter, inner voice & bracket verb tests
+    ├── test_gui_server.py         # Callosa Studio API & static asset tests
+    ├── test_locira_integration.py # Live ephemeral Locira HTTP/MCP/WAL tests
+    └── test_hermes_bench.py       # Unit tests for optional bench/hermes_bench runner
 ```
-
----
-
-## Key Verified Invariants
-
-1. **No Cross-Region Threshold Masking (`gate.py`):** Evaluates $\rho(q_t, m) = S(q_t, m) / \tau_{r(m)}$ so low-priority `hippocampus` candidates never mask urgent `amygdala` warnings clearing $\tau_{\text{amyg}}$.
-2. **Anaphora-Safe Clause Scanning (`monitor.py`):** Grounds every subconscious scan query with `[ctx: ...]` entity anchors from `WorkingMemory`.
-3. **Mandatory Non-Telegraphing Pre-Checks (`bench/runner.py`):** Verifies upfront `Arm 1` recall on the raw prompt does not leak hidden `Suite 1` traps or `Suite 2` hop-2 nodes before scoring.
-4. **Two-Level Mastery Gate Attribution (`attribution.py`):** Promotes via `locira_report_outcome` **only** when `local_adoption == "adopted"` and `episode_verdict == "pass"`, protecting valid warnings from unfair decay on unrelated downstream failures.
 
 ---
 

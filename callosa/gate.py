@@ -32,7 +32,11 @@ def _norm_tok(tok: str) -> str:
         return tok[:-1]
     return tok
 _QUESTION_TITLE_RE = re.compile(
-    r"^(?:why\s+|does\s+|what\s+(?:is|are|do|does)\s+|can\s+(?:a|an|the|we|one)\s+|"
+    r"^(?:why\s+|does\s+|did\s+|was\s+|were\s+|"
+    r"has\s+(?!no\b|not\b|been\b)|"
+    r"have\s+(?:any|there|they|we|you|these|those)\s+|"
+    r"have\s+\S+(?:\s+\S+){0,6}\s+been\b|"
+    r"what\s+(?:is|are|do|does|was|were|has|have)\s+|can\s+(?:a|an|the|we|one)\s+|"
     r"is\s+(?:there|the|this|that|it)\s+|are\s+(?:there|these|those)\s+|"
     r"should\s+|could\s+|would\s+|how\s+(?:do|does|can|to)\s+|"
     r"do\s+(?!not\b))",

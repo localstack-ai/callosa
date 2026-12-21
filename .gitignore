@@ -26,3 +26,12 @@ distill_coding_brain.py
 patch_callosa_live.py
 verify_hde_paper.py
 bench/quantum_paper_compare.py
+*.gguf
+*.onnx
+*.parquet
+*.safetensors
+callosa_thalamus-*.zip
+ggufs-*.zip
+thalamus_training/seeds.jsonl.gz
+thalamus_training/downloads/
+release_assets/

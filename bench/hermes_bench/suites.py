@@ -313,12 +313,14 @@ class TerminalBench2Suite:
             [
                 "docker",
                 "exec",
+                "-e",
+                "TMPDIR=/tmp_exec",
                 "-w",
                 task.workdir,
                 container_id,
                 "bash",
                 "-lc",
-                "mkdir -p /logs/verifier && chmod +x /tests/test.sh && bash /tests/test.sh",
+                "mkdir -p /logs/verifier /tmp_exec && chmod 1777 /tmp_exec && chmod +x /tests/test.sh && TMPDIR=/tmp_exec bash /tests/test.sh",
             ],
             timeout=max(60, int(task.verifier_timeout_s) + 30),
         )

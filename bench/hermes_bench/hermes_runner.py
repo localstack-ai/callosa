@@ -488,7 +488,14 @@ def build_task_hermes_config(
             "container_persistent": True,
             "docker_mount_cwd_to_workspace": False,
             "docker_network": True,
-            "docker_extra_args": ["--label", f"callosa-bench-session={session_token}"],
+            "docker_extra_args": [
+                "--label",
+                f"callosa-bench-session={session_token}",
+                "--tmpfs",
+                "/tmp_exec:rw,exec,nosuid,size=1g,mode=1777",
+                "-e",
+                "TMPDIR=/tmp_exec",
+            ],
         },
         "tools": {
             "tool_search": {"enabled": "off"},

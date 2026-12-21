@@ -938,6 +938,18 @@ class LociraBridge:
                 frontier = [start_id]
                 neighbor_scores: dict[int, float] = {}
                 target_pool = max(1, max_neighbors * 2)
+                _rel_boost = {
+                    "fixes": 100.0,
+                    "caused_by": 90.0,
+                    "caveat_for": 85.0,
+                    "contradicts": 80.0,
+                    "supersedes": 75.0,
+                    "supports": 70.0,
+                    "collides_at_limit": 60.0,
+                    "incompatible_parameterization": 60.0,
+                    "relates_to": 20.0,
+                    "part_of": 15.0,
+                }
 
                 for _depth in range(hops):
                     if not frontier or len(neighbor_scores) >= target_pool:
@@ -947,7 +959,20 @@ class LociraBridge:
                     if has_valid_until:
                         where += " AND valid_until IS NULL"
                     sel_w = "weight" if has_weight else "1.0 AS weight"
-                    order = "ORDER BY weight DESC" if has_weight else ""
+                    rel_case = (
+                        "CASE rel "
+                        "WHEN 'fixes' THEN 0 "
+                        "WHEN 'caused_by' THEN 1 "
+                        "WHEN 'caveat_for' THEN 2 "
+                        "WHEN 'contradicts' THEN 3 "
+                        "WHEN 'supersedes' THEN 4 "
+                        "WHEN 'supports' THEN 5 "
+                        "WHEN 'collides_at_limit' THEN 6 "
+                        "WHEN 'incompatible_parameterization' THEN 6 "
+                        "WHEN 'relates_to' THEN 7 "
+                        "ELSE 8 END"
+                    )
+                    order = f"ORDER BY {rel_case} ASC, weight DESC" if has_weight else f"ORDER BY {rel_case} ASC"
                     sql = f"SELECT src_id, rel, dst_id, {sel_w} FROM edges WHERE {where} {order} LIMIT 40"
                     rows = conn.execute(sql, [*frontier, *frontier]).fetchall()
 
@@ -962,8 +987,9 @@ class LociraBridge:
                         if nxt in visited:
                             continue
                         visited.add(nxt)
-                        if w > neighbor_scores.get(nxt, -1.0):
-                            neighbor_scores[nxt] = w
+                        score = _rel_boost.get(r, 0.0) + w
+                        if score > neighbor_scores.get(nxt, -1.0):
+                            neighbor_scores[nxt] = score
                         next_frontier.append(nxt)
                         if len(neighbor_scores) >= target_pool:
                             break
@@ -1020,6 +1046,77 @@ class LociraBridge:
             finally:
                 conn.close()
         return False
+
+    def get_top_linked_neighbor(self, item_id: int) -> tuple[str, int, str] | None:
+        """Return (label, neighbor_id, neighbor_title) for the highest-value typed semantic edge, or None."""
+        rel_priority = {
+            "fixes": (0, "linked fix"),
+            "caused_by": (1, "root cause"),
+            "caveat_for": (2, "caveat"),
+            "contradicts": (3, "conflicting rule"),
+            "supersedes": (4, "updated rule"),
+            "supports": (5, "related playbook"),
+            "collides_at_limit": (6, "linked note"),
+            "incompatible_parameterization": (6, "linked note"),
+        }
+        best: tuple[int, float, str, int, str] | None = None
+        high_rels = tuple(rel_priority.keys())
+        ph = ",".join("?" for _ in high_rels)
+
+        for db_path in self.db_paths:
+            if not pathlib.Path(db_path).exists():
+                continue
+            try:
+                conn = self._open_ro(db_path)
+            except Exception:
+                continue
+            try:
+                tables = {
+                    r["name"]
+                    for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                if "edges" not in tables or ("items" not in tables and "memories" not in tables):
+                    continue
+                edge_cols = {r["name"] for r in conn.execute("PRAGMA table_info(edges)").fetchall()}
+                where = f"(src_id = ? OR dst_id = ?) AND rel IN ({ph})"
+                if "valid_until" in edge_cols:
+                    where += " AND valid_until IS NULL"
+                sel_w = "weight" if "weight" in edge_cols else "1.0 AS weight"
+                rows = conn.execute(
+                    f"SELECT src_id, rel, dst_id, {sel_w} FROM edges WHERE {where}",
+                    (item_id, item_id, *high_rels),
+                ).fetchall()
+                if not rows:
+                    continue
+
+                nb_ids = list({int(r["dst_id"]) if int(r["src_id"]) == item_id else int(r["src_id"]) for r in rows})
+                default_brain = "permanent" if "permanent" in str(db_path) else "project"
+                fetched = self._fetch_sqlite_items_by_ids(conn, tables, nb_ids, default_brain)
+
+                for r in rows:
+                    rel = str(r["rel"])
+                    prio, label = rel_priority.get(rel, (9, "linked note"))
+                    w = float(r["weight"]) if r["weight"] is not None else 1.0
+                    nid = int(r["dst_id"]) if int(r["src_id"]) == item_id else int(r["src_id"])
+                    it = fetched.get(nid)
+                    if it is None:
+                        continue
+                    if (it.stage or "").lower() in {"demoted", "quarantined"}:
+                        continue
+                    title = (it.title or "").strip()
+                    if not title or title.lower().startswith("self ") or title.endswith("?"):
+                        continue
+                    cand = (prio, -w, label, nid, title)
+                    if best is None or cand[:2] < best[:2]:
+                        best = cand
+            except Exception:
+                continue
+            finally:
+                conn.close()
+
+        if best is None:
+            return None
+        return best[2], best[3], best[4]
 
     def walk(self, start_id: int, rels: list[str] | None = None, hops: int = 2) -> list[MemoryItem]:
         return self._targeted_sqlite_walk(start_id=start_id, rels=rels, hops=hops, include_root=False)

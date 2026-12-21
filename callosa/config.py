@@ -5,6 +5,8 @@ import pathlib
 import tomllib
 from pydantic import BaseModel, Field
 
+from callosa.thalamus import ThalamusConfig
+
 
 class LociraConfig(BaseModel):
     backend: str = "auto"  # "auto" | "http" | "sqlite"
@@ -78,7 +80,8 @@ class ProxyConfig(BaseModel):
     enable_upfront_in_proxy: bool = False
     hide_injected_xml_downstream: bool = True
     injection_style: str = "inner_voice"  # "inner_voice" | "xml"
-    inner_voice_prompt_mode: str = "standard"  # "standard" | "seamless" | "action_first"
+    inner_voice_prompt_mode: str = "standard"  # "standard" | "seamless" | "action_first" | "conversational" | "universal_gated"
+    inner_voice_format: str = "raw"  # "raw" | "conversational"
     echo_inner_voice_downstream: bool = False
     intercept_completions: bool = True
 
@@ -90,6 +93,7 @@ class CallosaConfig(BaseModel):
     verbs: VerbsConfig = Field(default_factory=VerbsConfig)
     transport: TransportConfig = Field(default_factory=TransportConfig)
     proxy: ProxyConfig = Field(default_factory=ProxyConfig)
+    thalamus: ThalamusConfig = Field(default_factory=ThalamusConfig)
 
     @classmethod
     def load(cls, path: str | pathlib.Path | None = None) -> "CallosaConfig":
@@ -107,4 +111,14 @@ class CallosaConfig(BaseModel):
             cfg.locira.server_url = os.environ["CALLOSA_LOCIRA_URL"]
         if os.getenv("CALLOSA_LOCIRA_BACKEND"):
             cfg.locira.backend = os.environ["CALLOSA_LOCIRA_BACKEND"]
+        if os.getenv("CALLOSA_THALAMUS_MODE"):
+            cfg.thalamus.mode = os.environ["CALLOSA_THALAMUS_MODE"]  # type: ignore[assignment]
+        if os.getenv("CALLOSA_THALAMUS_TIER1_BUNDLE"):
+            cfg.thalamus.tier1_bundle_path = os.environ["CALLOSA_THALAMUS_TIER1_BUNDLE"]
+        if os.getenv("CALLOSA_THALAMUS_TIER2_GGUF"):
+            cfg.thalamus.tier2_gguf_path = os.environ["CALLOSA_THALAMUS_TIER2_GGUF"]
+        if os.getenv("CALLOSA_THALAMUS_TIER2_URL"):
+            cfg.thalamus.tier2_server_url = os.environ["CALLOSA_THALAMUS_TIER2_URL"]
+        if os.getenv("CALLOSA_THALAMUS_LLAMA_SERVER_BIN"):
+            cfg.thalamus.tier2_llama_server_bin = os.environ["CALLOSA_THALAMUS_LLAMA_SERVER_BIN"]
         return cfg

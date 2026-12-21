@@ -2185,4 +2185,41 @@ def test_default_toml_loads_promoted_a6_defaults() -> None:
     assert cfg.proxy.cache_prompt is True
 
 
+def test_conversational_inner_voice_strips_labels_and_titled_walk_hint_no_self_trigger() -> None:
+    from callosa.models import MemoryItem
+    from callosa.prompts import get_inner_voice_header
+    from callosa.proxy import _detect_newly_completed_verb, _strip_injected_memory_blocks
+    from callosa.verbs import format_intuition_inner_voice
+
+    item = MemoryItem(
+        id=13152,
+        brain="permanent",
+        region="amygdala",
+        title="Post-receive checkout leaves files owned by git user instead of web server user",
+        content=(
+            "TRIGGER: A post-receive hook checks out files directly into /var/www. "
+            "FAILURE: Nginx returns 403 or stale content due to ownership mismatch. "
+            "FIX: Deploy with shared group ownership and chmod g+rX on web root. "
+            "VERIFY: Push a test commit and curl the served file."
+        ),
+        trust_score=1.0,
+        stage="graduated",
+    )
+    thought, cue = format_intuition_inner_voice(
+        item,
+        max_tokens=320,
+        linked_hint=("linked fix", "Deploy with setgid web root"),
+        conversational=True,
+    )
+    assert cue == ""
+    assert "(#13152):" not in thought
+    for lbl in ("TRIGGER:", "FAILURE:", "FIX:", "VERIFY:"):
+        assert lbl not in thought
+    assert '(linked fix: "Deploy with setgid web root" — [walk #13152]).' in thought
+    stripped = _strip_injected_memory_blocks(thought)
+    assert "[walk #" not in stripped
+    assert _detect_newly_completed_verb(thought, "#13152]).") is None
+    assert "linked fix" in get_inner_voice_header("conversational")
+
+
 

@@ -163,11 +163,94 @@ _INNER_VOICE_LEADS: dict[str, tuple[str, ...]] = {
 }
 
 
+_INNER_VOICE_LEADS_PROSE: dict[str, tuple[str, ...]] = {
+    "amygdala": (
+        "Careful — I ran into a similar trap before: ",
+        "Hold on, there is a known failure mode here: ",
+        "Quick caution from prior experience: ",
+        "Pause and double-check this gotcha: ",
+        "Wait — watch out for this pitfall: ",
+        "One subtle trap to guard against: ",
+    ),
+    "pfc": (
+        "Keep this rule in mind: ",
+        "Hold on, there is a constraint to follow here: ",
+        "Remember this invariant before proceeding: ",
+        "Wait — I should respect this rule: ",
+    ),
+    "pattern": (
+        "This reminds me of a reliable approach: ",
+        "Hold on, a useful pattern comes to mind: ",
+        "From prior experience, this works well: ",
+        "Wait — a known workflow applies here: ",
+    ),
+    "default": (
+        "Quick note from prior work: ",
+        "Something useful from earlier experience: ",
+        "Hold on, I remember something relevant: ",
+        "Wait — a relevant note comes to mind: ",
+    ),
+}
+
+_SECTION_LABEL_RE = re.compile(
+    r"\b(TRIGGER|FAILURE|FIX|VERIFY|CAUSE|SYMPTOM|RULE|CHECK|LESSON|SOLUTION)\s*:\s*",
+    re.IGNORECASE,
+)
+
+
+def _to_conversational_prose(title: str, content: str, max_chars: int) -> str:
+    """Convert structured TRIGGER/FAILURE/FIX/VERIFY text into 1-2 natural conversational sentences."""
+    clean_title = _clean_single_line(title).rstrip(" .;,:")
+    clean_body = _clean_single_line(content)
+    matches = list(_SECTION_LABEL_RE.finditer(clean_body))
+    if matches:
+        sections: dict[str, str] = {}
+        for i, m in enumerate(matches):
+            key = m.group(1).upper()
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(clean_body)
+            val = clean_body[m.end() : end].strip(" .;,:")
+            if val:
+                sections[key] = val
+        fix_txt = sections.get("FIX") or sections.get("SOLUTION") or sections.get("RULE") or ""
+        verify_txt = sections.get("VERIFY") or sections.get("CHECK") or ""
+        fail_txt = sections.get("FAILURE") or sections.get("SYMPTOM") or ""
+        parts: list[str] = []
+        if clean_title:
+            parts.append(f"{clean_title}.")
+        if fix_txt:
+            parts.append(f"{fix_txt}.")
+        elif fail_txt:
+            parts.append(f"{fail_txt}.")
+        if verify_txt:
+            candidate = " ".join(parts + [f"Quick check: {verify_txt}."])
+            if len(candidate) <= max_chars:
+                parts.append(f"Quick check: {verify_txt}.")
+        prose = " ".join(parts).strip()
+    else:
+        plain = _SECTION_LABEL_RE.sub("", clean_body).strip()
+        if clean_title and plain and not plain.lower().startswith(clean_title.lower()[:24]):
+            prose = f"{clean_title}. {plain}"
+        else:
+            prose = plain or clean_title
+    # Strip any residual uppercase label tokens defensively
+    prose = _SECTION_LABEL_RE.sub("", prose)
+    prose = _clean_single_line(prose).rstrip(". ")
+    if len(prose) > max_chars:
+        window = prose[:max_chars]
+        cut = max(window.rfind(". "), window.rfind("; "))
+        if cut < max_chars // 2:
+            cut = window.rfind(" ")
+        prose = (window[: cut + 1] if cut > 0 else window).rstrip(" .,;:")
+    return prose
+
+
 def format_intuition_inner_voice(
     item: MemoryItem,
     max_tokens: int = 180,
     cue_mode: str = "standard",
     has_links: bool = False,
+    linked_hint: tuple[str, str] | None = None,
+    conversational: bool = False,
 ) -> tuple[str, str]:
     """Format a subconscious intuition with varied leads and zero repeated trailing boilerplate."""
     max_chars = max(140, max_tokens * 4)
@@ -180,13 +263,32 @@ def format_intuition_inner_voice(
         bucket = "pattern"
     else:
         bucket = "default"
+    cue = ""
+
+    if conversational:
+        leads = _INNER_VOICE_LEADS_PROSE[bucket]
+        lead = leads[int(item.id) % len(leads)]
+        hint_suffix = ""
+        if linked_hint is not None:
+            label, nb_title = linked_hint
+            clean_nb = _clean_single_line(nb_title).replace('"', "'").strip(" .;,:")
+            if len(clean_nb) > 80:
+                clean_nb = clean_nb[:77].rstrip(" ,;:") + "..."
+            if clean_nb:
+                if (cue_mode or "").strip().lower() == "universal_gated":
+                    hint_suffix = f' (optional linked note: "{clean_nb}" — emit [walk #{item.id}] only if relevant).'
+                else:
+                    hint_suffix = f' ({label}: "{clean_nb}" — [walk #{item.id}]).'
+        avail = max(80, max_chars - len(lead) - len(hint_suffix) - 1)
+        prose = _to_conversational_prose(item.title, item.content, max_chars=avail)
+        return f"{lead}{prose}.{hint_suffix}", cue
+
     leads = _INNER_VOICE_LEADS[bucket]
     lead = leads[int(item.id) % len(leads)].format(id=item.id)
 
     body = _clean_single_line(f"{item.title} — {item.content}")
     trunc_suffix = f"... (truncated; full note & linked memories via [walk #{item.id}])."
     link_suffix = f" (related notes: [walk #{item.id}])." if has_links else ""
-    cue = ""
 
     # Leave complete memories without a truncation prompt; show compact edge hint only if graph links exist.
     avail = max(60, max_chars - len(lead) - len(link_suffix) - 1)
@@ -252,3 +354,27 @@ def format_mem_inner_voice(
         neighbor_used += len(line) + 1
 
     return "\n".join(lines) + ")", ""
+
+
+def format_distilled_inner_voice(
+    whisper: str,
+    item_id: int,
+    linked_hint: tuple[str, str] | None = None,
+    cue_mode: str = "universal_gated",
+) -> str:
+    """Append Callosa's linked-note `[walk #ID]` suffix to a Tier 2 distilled sentence."""
+    body = _clean_single_line(whisper).rstrip()
+    if body and body[-1] not in ".!?":
+        body += "."
+    hint_suffix = ""
+    if linked_hint is not None:
+        label, nb_title = linked_hint
+        clean_nb = _clean_single_line(nb_title).replace('"', "'").strip(" .;,:")
+        if len(clean_nb) > 80:
+            clean_nb = clean_nb[:77].rstrip(" ,;:") + "..."
+        if clean_nb:
+            if (cue_mode or "").strip().lower() == "universal_gated":
+                hint_suffix = f' (optional linked note: "{clean_nb}" — emit [walk #{item_id}] only if relevant).'
+            else:
+                hint_suffix = f' ({label}: "{clean_nb}" — [walk #{item_id}]).'
+    return f"{body}{hint_suffix}"

@@ -1,0 +1,12 @@
+include LICENSE NOTICE README.md BENCHMARK.md
+recursive-include configs *.toml
+recursive-include callosa/gui_static *
+recursive-include bench/presets *
+prune bench_results
+prune thalamus_training
+prune docs
+prune traces
+prune release_assets
+prune .bench_cache
+prune .locira
+global-exclude *.zip *.gguf *.onnx *.parquet *.safetensors *.jsonl.gz *.pyc __pycache__
