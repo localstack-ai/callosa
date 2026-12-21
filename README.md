@@ -9,7 +9,7 @@
 <h1 align="center">Callosa v2.1</h1>
 
 <p align="center">
-  <strong>Stream-Interleaved Metacognitive Memory Control Plane &amp; CPU-Only Neural Thalamus</strong><br />
+  <strong>Locira Companion App — Stream-Interleaved Metacognitive Memory Control Plane &amp; CPU-Only Neural Thalamus</strong><br />
   <em>Zero-VRAM Two-Tier Gating (ONNX INT8 + Qwen3-0.6B Q8_0), First-Person Inner Voice &amp; Dual Web Studio</em>
 </p>
 
@@ -21,6 +21,8 @@
   <img src="https://img.shields.io/badge/Release-v2.1.0-7a78ff?style=flat-square" alt="Release v2.1.0" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-f59e0b?style=flat-square" alt="License: PolyForm Noncommercial 1.0.0" /></a>
 </p>
+
+> **Companion App for [Locira](https://github.com/localstack-ai/locira):** Callosa connects directly to your running Locira cognitive memory server (`http://127.0.0.1:8777`) and turns your saved Locira brains into a real-time mid-`<think>` inner voice for any local LLM. Install [Locira](https://github.com/localstack-ai/locira) first to build and manage your memory brains.
 
 ---
 
