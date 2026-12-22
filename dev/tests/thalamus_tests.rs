@@ -65,6 +65,8 @@ fn config_backwards_compat_and_neural_thalamus_preset() {
     assert!((nt.thalamus.tier1_tau_inject - 0.45).abs() < 1e-6);
     assert_eq!(nt.thalamus.tier2_tau_inject, Some(0.35));
     assert_eq!(nt.thalamus.loop_min_clause, 5);
+    assert!(nt.thalamus.tier1_timeout_ms >= 250);
+    assert!(AppConfig::default().thalamus.tier1_timeout_ms >= 250);
 
     let round_trip: AppConfig =
         serde_json::from_str(&serde_json::to_string(&nt).unwrap()).expect("round trip");
@@ -73,6 +75,25 @@ fn config_backwards_compat_and_neural_thalamus_preset() {
         round_trip.cognitive.inner_voice_prompt_mode,
         "universal_gated"
     );
+
+    nt.apply_preset("focused_recall").expect("focused_recall preset exists");
+    assert!((nt.gate.threshold_scale - 0.60).abs() < 1e-6);
+    assert!((nt.thalamus.tier1_prefilter_ratio - 0.15).abs() < 1e-6);
+    assert!((nt.thalamus.tier1_tau_inject - 0.35).abs() < 1e-6);
+    assert_eq!(nt.thalamus.tier2_tau_inject, Some(0.30));
+    assert_eq!(nt.cognitive.subconscious_top_k, 8);
+    assert_eq!(nt.thalamus.tier1_top_k, 5);
+    assert_eq!(nt.monitor.min_clause_tokens, 16);
+    assert_eq!(nt.thalamus.mode, "cascade");
+
+    nt.apply_preset("neural_thalamus").expect("switch back to neural_thalamus");
+    assert!((nt.gate.threshold_scale - 0.86).abs() < 1e-6);
+    assert!((nt.thalamus.tier1_prefilter_ratio - 0.35).abs() < 1e-6);
+    assert!((nt.thalamus.tier1_tau_inject - 0.45).abs() < 1e-6);
+    assert_eq!(nt.thalamus.tier2_tau_inject, Some(0.35));
+    assert_eq!(nt.cognitive.subconscious_top_k, 6);
+    assert_eq!(nt.thalamus.tier1_top_k, 3);
+    assert_eq!(nt.monitor.min_clause_tokens, 24);
 }
 
 #[test]
@@ -635,4 +656,243 @@ async fn proxy_end_to_end_inner_voice_tier2_distilled_and_bracket_walk() {
     up_srv.abort();
     loc_srv.abort();
     t2_srv.abort();
+}
+
+#[test]
+fn tier1_score_candidates_with_budget_parity_and_early_exit() {
+    let bundle = local_tier1_bundle();
+    if !bundle.exists() {
+        eprintln!(
+            "Skipping budget parity ONNX test: bundle not present at {}",
+            bundle.display()
+        );
+        return;
+    }
+    let scorer =
+        Tier1OnnxScorer::load(&bundle, 4, Some(0.35), Some(0.65)).expect("load tier1 zip");
+
+    let mk = |id: i64, brain: &str, region: &str, title: &str, content: &str, ratio: f64| {
+        let mut c = Candidate::new(
+            MemoryItem {
+                id,
+                brain: brain.to_string(),
+                region: region.to_string(),
+                title: title.to_string(),
+                content: content.to_string(),
+                trust_score: 0.9,
+                stage: "graduated".to_string(),
+                supersedes_id: None,
+                valid_from: None,
+                valid_until: None,
+                anchor_changed: false,
+                tags: vec![],
+            },
+            0.85,
+        );
+        c.normalized_ratio = ratio;
+        c
+    };
+
+    let cands = vec![
+        mk(
+            1,
+            "coding-core-v1",
+            "neocortex",
+            "RF antenna tuning capacitor token",
+            "Adjust the trim capacitor on the 20m ham radio antenna matching network.",
+            0.95,
+        ),
+        mk(
+            2,
+            "coding-core-v1",
+            "amygdala",
+            "Python 3.10 fromisoformat rejects trailing Z",
+            "TRIGGER: datetime.fromisoformat on ISO UTC timestamps. FAILURE: ValueError on Python <3.11 for 'Z'. FIX: Replace trailing 'Z' with '+00:00' first.",
+            0.90,
+        ),
+        mk(
+            3,
+            "finance",
+            "neocortex",
+            "Roth IRA contribution limits",
+            "Annual contribution limits change yearly based on IRS inflation adjustments.",
+            0.80,
+        ),
+    ];
+
+    let goal = "Parse ISO UTC timestamps in Python 3.10";
+    let clause = "Calling datetime.fromisoformat('2026-01-01T00:00:00Z') raises ValueError.";
+
+    let t0 = std::time::Instant::now();
+    let full = scorer
+        .score_candidates_with_budget(goal, clause, &cands, 3, None)
+        .expect("budget score");
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    assert!(!full.is_empty());
+    assert!(
+        elapsed_ms < 250.0,
+        "expected score_candidates_with_budget < 250ms, got {elapsed_ms:.1}ms"
+    );
+
+    // Exact parity vs single-item score_one.
+    for s in &full {
+        let single = scorer
+            .score_one(goal, clause, &s.candidate)
+            .expect("single score");
+        for i in 0..3 {
+            assert!(
+                (s.action_probs[i] - single.action_probs[i]).abs() < 1e-6,
+                "prob mismatch for id {}: {:?} vs {:?}",
+                s.candidate.item.id,
+                s.action_probs,
+                single.action_probs
+            );
+        }
+        assert!((s.loop_prob - single.loop_prob).abs() < 1e-6);
+    }
+
+    // Already-elapsed soft deadline returns partial result (first candidate) instead of failing.
+    let expired = std::time::Instant::now();
+    let partial = scorer
+        .score_candidates_with_budget(goal, clause, &cands, 3, Some(expired))
+        .expect("partial budget score");
+    assert_eq!(partial.len(), 1);
+    assert_eq!(partial[0].candidate.item.id, 1);
+}
+
+#[test]
+fn multi_brain_router_domains_core_sticky_and_word_boundaries() {
+    use callosa::locira::select_brains_for_recall;
+
+    let mk = |id: &str, name: &str, description: &str, is_default: bool, item_count: usize| {
+        LociraBrain {
+            id: id.to_string(),
+            name: name.to_string(),
+            description: description.to_string(),
+            is_default,
+            item_count,
+            domain: String::new(),
+        }
+    };
+
+    let catalog = vec![
+        mk("core", "Personal", "Default shared permanent brain + registered project brains", true, 1030),
+        mk("finance", "Finance (Private)", "Isolated private brain for finance", false, 4),
+        mk("health", "Health (Private)", "Isolated private brain for health", false, 43),
+        mk("coding-core-v1", "Coding", "Distilled Coding & Debugging Brain", false, 12861),
+        mk("cad-cadquery-v1", "Cadquery", "CAD, CadQuery, OpenCASCADE (OCCT) Topology & STEP/STL Export Brain", false, 2426),
+        mk("machining-toolmaker-v1", "Machining", "CNC Machining, G-Code Multi-Dialect, Carbide Grades (ISO 513) & Toolmaking Brain", false, 1643),
+        mk("electronics-diy-v1", "Electronics", "Arduino, ESP32, Raspberry Pi, KiCad & Embedded DIY Electronics Brain", false, 5582),
+        mk("chemistry-core-v1", "Chemistry", "Chemistry Safety, Stoichiometry, Molecular Representations & Lab Synthesis Brain", false, 7530),
+        mk("frontend-ui-v1", "Frontend UI", "HTML, CSS, Tailwind v4, Design Systems (Apple / DJI / Material 3) & Accessibility Brain", false, 1432),
+        mk("dfm-3dprint-v1", "Additive Manufacturing", "3D Printing (FDM/SLA/SLS) & Design for Manufacturing (CNC/Injection Molding) Brain", false, 494),
+        mk("ham-rf-antenna-v1", "Ham Radio", "Amateur Radio, RF Engineering, NEC-2 Antenna Modeling & FCC Part 97 Brain", false, 1688),
+        mk("natural-medicine", "Natural Medicine", "Standalone Natural Medicine research & clinical evidence brain", false, 1048),
+        mk("food", "Food — Dietitian & Chef", "Standalone culinary techniques, recipes, nutrition science & meal prep brain", false, 3801),
+        mk("emergent-spacetime-quantum", "Emergent Spacetime & Quantum", "Standalone holographic cosmology & quantum entanglement brain", false, 922),
+        mk("stochastic-calculus", "Stochastic Calculus", "Standalone Itô/Stratonovich, singular limits & SDE schemes brain", false, 658),
+    ];
+    let mounted: Vec<String> = catalog.iter().map(|b| b.id.clone()).collect();
+
+    // 1. Low WBC / natural medicine query.
+    let wbc = select_brains_for_recall(
+        "What natural approaches or herbs like astragalus help support a low white blood cell count?",
+        &mounted,
+        &catalog,
+        &[],
+        4,
+    );
+    assert!(wbc.contains(&"core".to_string()), "wbc={wbc:?}");
+    assert!(wbc.contains(&"health".to_string()), "wbc={wbc:?}");
+    assert!(wbc.contains(&"natural-medicine".to_string()), "wbc={wbc:?}");
+    assert!(!wbc.contains(&"coding-core-v1".to_string()), "wbc={wbc:?}");
+    assert!(!wbc.contains(&"finance".to_string()), "wbc={wbc:?}");
+    assert!(!wbc.contains(&"machining-toolmaker-v1".to_string()), "wbc={wbc:?}");
+
+    // 2. CNC G43/G49 tool change query.
+    let cnc = select_brains_for_recall(
+        "Give me a safe Fanuc CNC tool change routine with G43/G49 offsets and G53 Z0 retract.",
+        &mounted,
+        &catalog,
+        &[],
+        4,
+    );
+    assert!(cnc.contains(&"core".to_string()), "cnc={cnc:?}");
+    assert!(cnc.contains(&"machining-toolmaker-v1".to_string()), "cnc={cnc:?}");
+    assert!(!cnc.contains(&"food".to_string()), "cnc={cnc:?}");
+    assert!(!cnc.contains(&"health".to_string()), "cnc={cnc:?}");
+
+    // 3. Steak / sous vide chicken query.
+    let food = select_brains_for_recall(
+        "I'm reverse-searing a ribeye steak and cooking chicken breast sous vide.",
+        &mounted,
+        &catalog,
+        &[],
+        4,
+    );
+    assert!(food.contains(&"core".to_string()), "food={food:?}");
+    assert!(food.contains(&"food".to_string()), "food={food:?}");
+
+    // 4. Python asyncio event loop deadlock query.
+    let py = select_brains_for_recall(
+        "In Python, why does initializing an asyncio event loop deadlock?",
+        &mounted,
+        &catalog,
+        &[],
+        4,
+    );
+    assert!(py.contains(&"core".to_string()), "py={py:?}");
+    assert!(py.contains(&"coding-core-v1".to_string()), "py={py:?}");
+
+    // 5. Open-ended personal history query.
+    let personal = select_brains_for_recall(
+        "What did I work on recently?",
+        &mounted,
+        &catalog,
+        &[],
+        4,
+    );
+    assert!(personal.contains(&"core".to_string()), "personal={personal:?}");
+    assert!(personal.len() <= 4, "personal={personal:?}");
+
+    // 6. Ham radio 20m dipole SWR query.
+    let rf = select_brains_for_recall(
+        "Tuning a 20m dipole antenna for low SWR with a balun",
+        &mounted,
+        &catalog,
+        &[],
+        4,
+    );
+    assert!(rf.contains(&"core".to_string()), "rf={rf:?}");
+    assert!(rf.contains(&"ham-rf-antenna-v1".to_string()), "rf={rf:?}");
+
+    // 7. Word-boundary check: "performance monitor" must NOT falsely match rf or ito.
+    let wb = select_brains_for_recall(
+        "Check the performance monitor readout",
+        &mounted,
+        &catalog,
+        &[],
+        4,
+    );
+    assert!(!wb.contains(&"ham-rf-antenna-v1".to_string()), "wb={wb:?}");
+    assert!(!wb.contains(&"stochastic-calculus".to_string()), "wb={wb:?}");
+
+    // 8. Sticky brain check on vague follow-up clause.
+    let sticky = select_brains_for_recall(
+        "let me check the exact numbers",
+        &mounted,
+        &catalog,
+        &["natural-medicine".to_string()],
+        4,
+    );
+    assert!(sticky.contains(&"core".to_string()), "sticky={sticky:?}");
+    assert!(
+        sticky.contains(&"natural-medicine".to_string()),
+        "sticky={sticky:?}"
+    );
+
+    // 9. Small mount list (<= 4) returns all mounted brains unchanged.
+    let small = vec!["core".to_string(), "food".to_string(), "health".to_string()];
+    let out_small = select_brains_for_recall("anything at all", &small, &catalog, &[], 4);
+    assert_eq!(out_small, small);
 }

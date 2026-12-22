@@ -33,24 +33,46 @@
     </div>
 
     <nav class="nav" id="mainNav" aria-label="Views">
-      <button class="nav-item active" data-view="studio">
+      <button class="nav-item active" data-view="studio"
+              data-tip-title="Overview"
+              data-tip-what="Dashboard showing your proxy endpoint URL, default model, connection test, agent setup snippets, and live activity."
+              data-tip-effect="Start here to point any OpenAI-compatible agent at Callosa.">
         <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/></svg>
         <span>Overview</span>
       </button>
-      <button class="nav-item" data-view="models">
+      <button class="nav-item" data-view="models"
+              data-tip-title="Models"
+              data-tip-what="Lists every local and LAN inference server (Switchgear, Radiance, vLLM, llama-server, Ollama, LM Studio) discovered by Callosa."
+              data-tip-effect="Click any model pill to set it as the active default model.">
         <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><path d="M10 2.5 17 6.2v7.6L10 17.5 3 13.8V6.2Z"/><path d="M3 6.2 10 9.9l7-3.7M10 9.9v7.6"/></svg>
         <span>Models</span>
       </button>
-      <button class="nav-item" data-view="memory">
+      <button class="nav-item" data-view="memory"
+              data-tip-title="Memory"
+              data-tip-what="Shows the connected Locira server and every brain stored on it."
+              data-tip-effect="Toggle brains on or off to mount them live into the cognitive loop without restarting.">
         <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><circle cx="10" cy="10" r="3.4"/><path d="M10 2.8v3.8M10 13.4v3.8M2.8 10h3.8M13.4 10h3.8"/></svg>
         <span>Memory</span>
       </button>
-      <button class="nav-item" data-view="activity">
+      <button class="nav-item" data-view="trainer"
+              data-tip-title="Brain Trainer"
+              data-tip-what="Build 100% offline, self-contained Locira domain brains from any topic, notes, or training-time web research."
+              data-tip-effect="Exports portable .ctxpack bundles into Brains/ with Simple and Advanced Power-User modes.">
+        <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><path d="M10 2.5 12.2 7l5 .7-3.6 3.5.9 5L10 13.8 5.5 16.2l.9-5L2.8 7.7l5-.7L10 2.5Z"/></svg>
+        <span>Brain Trainer</span>
+      </button>
+      <button class="nav-item" data-view="activity"
+              data-tip-title="Activity"
+              data-tip-what="Real-time event log of incoming agent turns, thought-clause scans, subconscious intuitions, conscious <brain/> verbs, and errors."
+              data-tip-effect="Opening this tab clears the unread badge counter.">
         <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><path d="M2.5 10h3l2-5.5 3.5 11 2.5-7 1.5 1.5h2.5"/></svg>
         <span>Activity</span>
         <span class="nav-badge hidden" id="navActivityBadge">0</span>
       </button>
-      <button class="nav-item" data-view="settings">
+      <button class="nav-item" data-view="settings"
+              data-tip-title="Settings"
+              data-tip-what="Full zero-CLI configuration for presets, server bind/port, network discovery, cognitive loop, Neural Thalamus, Gate, and Monitor."
+              data-tip-effect="Click Save & Apply to persist settings and apply them immediately.">
         <svg viewBox="0 0 20 20" class="nav-ico" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/><circle cx="7.5" cy="5.5" r="1.7"/><circle cx="12.5" cy="10" r="1.7"/><circle cx="8.5" cy="14.5" r="1.7"/></svg>
         <span>Settings</span>
       </button>
@@ -70,7 +92,10 @@
         </div>
         <div class="cog-state" id="cogStateText">Pass-through</div>
       </div>
-      <a class="classic-link" href="/">Classic UI ↗</a>
+      <a class="classic-link" href="/"
+         data-tip-title="Classic UI"
+         data-tip-what="Opens the original dark/cyan Callosa dashboard served at /."
+         data-tip-effect="Shares the exact same live proxy, settings, and activity stream.">Classic UI ↗</a>
     </div>
   </aside>
 
@@ -129,28 +154,40 @@
                   data-tip-effect="Paste it into any OpenAI client as the base URL with API key callosa.">Copy</button>
         </div>
         <div class="hero-rows">
-          <div class="hero-row">
+          <div class="hero-row"
+               data-tip-title="LAN Base URL"
+               data-tip-what="Network-accessible OpenAI /v1 URL for agents running on other laptops, containers, or workstations on your LAN."
+               data-tip-effect="Active when Bind Host is 0.0.0.0; disabled when restricted to 127.0.0.1.">
             <span class="hero-row-label">LAN</span>
             <span class="hero-row-value mono" id="heroLanUrl">—</span>
-            <button class="mini-copy" id="copyLanBtn" data-copy-target="heroLanUrl">Copy</button>
+            <button class="mini-copy" id="copyLanBtn" data-copy-target="heroLanUrl"
+                    data-tip-title="Copy LAN URL" data-tip-what="Copies the LAN OpenAI-compatible base URL." data-tip-effect="Paste into remote agents on your local network.">Copy</button>
           </div>
-          <div class="hero-row">
+          <div class="hero-row"
+               data-tip-title="Default Model"
+               data-tip-what="Fallback model used when an agent requests generic aliases like 'local', 'default', 'auto', or an unknown model ID."
+               data-tip-effect="Click any model pill in the Models tab to change this default.">
             <span class="hero-row-label">Default model</span>
             <span class="hero-row-value mono" id="heroModel">—</span>
-            <button class="mini-copy" id="copyModelBtn" data-copy-target="heroModel">Copy</button>
+            <button class="mini-copy" id="copyModelBtn" data-copy-target="heroModel"
+                    data-tip-title="Copy Default Model" data-tip-what="Copies the active default model ID." data-tip-effect="Paste into your agent's model field.">Copy</button>
           </div>
-          <div class="hero-row">
+          <div class="hero-row"
+               data-tip-title="Proxy API Key"
+               data-tip-what="Placeholder token accepted by Callosa to satisfy OpenAI SDKs that reject empty API keys."
+               data-tip-effect="Configure Upstream API Key in Settings only if your remote LLM server requires authentication.">
             <span class="hero-row-label">API key</span>
             <span class="hero-row-value mono" id="heroKeyVal">callosa</span>
-            <button class="mini-copy" id="copyKeyBtn" data-copy-target="heroKeyVal">Copy</button>
+            <button class="mini-copy" id="copyKeyBtn" data-copy-target="heroKeyVal"
+                    data-tip-title="Copy API Key" data-tip-what="Copies the placeholder 'callosa' API key." data-tip-effect="Satisfies OpenAI-compatible clients.">Copy</button>
           </div>
         </div>
         <div class="hero-stats">
-          <div class="stat"><span class="stat-num" id="statModels">0</span><span class="stat-label">models</span></div>
-          <div class="stat"><span class="stat-num" id="statHosts">0</span><span class="stat-label" id="statHostsLabel">hosts</span></div>
-          <div class="stat"><span class="stat-num" id="statBrains">0</span><span class="stat-label">brains</span></div>
-          <div class="stat"><span class="stat-num" id="statItems">0</span><span class="stat-label">memory items</span></div>
-          <div class="stat"><span class="stat-num" id="statScan">—</span><span class="stat-label">last scan</span></div>
+          <div class="stat" data-tip-title="Discovered Models" data-tip-what="Total models found across all responding local and LAN inference servers." data-tip-effect="Requests specifying any of these model IDs route automatically to its host."><span class="stat-num" id="statModels">0</span><span class="stat-label">models</span></div>
+          <div class="stat" data-tip-title="Inference Hosts" data-tip-what="Number of responding LLM servers found during the latest network scan." data-tip-effect="Click Rescan in the top bar after starting a new server."><span class="stat-num" id="statHosts">0</span><span class="stat-label" id="statHostsLabel">hosts</span></div>
+          <div class="stat" data-tip-title="Locira Brains" data-tip-what="Total memory brains hosted on your connected Locira server." data-tip-effect="Open the Memory tab to toggle which brains are mounted."><span class="stat-num" id="statBrains">0</span><span class="stat-label">brains</span></div>
+          <div class="stat" data-tip-title="Total Memory Items" data-tip-what="Combined count of stored memories across all brains in Locira." data-tip-effect="Grows as you train new brains or save insights from everyday agent runs."><span class="stat-num" id="statItems">0</span><span class="stat-label">memory items</span></div>
+          <div class="stat" data-tip-title="Last Scan Duration" data-tip-what="Wall-clock time taken by the most recent localhost/LAN discovery sweep." data-tip-effect="Disable LAN /24 sweep in Settings for instant localhost-only rescans."><span class="stat-num" id="statScan">—</span><span class="stat-label">last scan</span></div>
         </div>
       </div>
 
@@ -160,7 +197,10 @@
             <h2>Connection</h2>
             <p>End-to-end test: proxy → resolved upstream LLM, with latency and a live reply preview.</p>
           </div>
-          <button class="btn btn-accent" id="testConnBtn">Test connection</button>
+          <button class="btn btn-accent" id="testConnBtn"
+                  data-tip-title="Test End-to-End Connection"
+                  data-tip-what="Sends a small completion request through Callosa to your active default upstream LLM."
+                  data-tip-effect="Measures latency and prints a live reply preview to confirm routing works.">Test connection</button>
           <div class="test-result hidden" id="testResult"></div>
         </div>
 
@@ -170,13 +210,16 @@
             <p>Ready-made config for Hermes, OpenCode, Cursor and any OpenAI-compatible client.</p>
           </div>
           <div class="segmented" id="snippetSeg" role="tablist" aria-label="Snippet flavor">
-            <button class="active" data-snippet="openai">OpenAI</button>
-            <button data-snippet="hermes">Hermes</button>
-            <button data-snippet="opencode">OpenCode</button>
-            <button data-snippet="cursor">Cursor</button>
+            <button class="active" data-snippet="openai" data-tip-title="OpenAI / Generic" data-tip-what="Shows OPENAI_BASE_URL, OPENAI_API_KEY, and a ready-to-run curl test." data-tip-effect="Updates live whenever your port or default model changes.">OpenAI</button>
+            <button data-snippet="hermes" data-tip-title="Hermes Config" data-tip-what="Shows the YAML model provider block for ~/.hermes/config.yaml." data-tip-effect="Routes Hermes through Callosa without altering SOUL.md or tools.">Hermes</button>
+            <button data-snippet="opencode" data-tip-title="OpenCode Config" data-tip-what="Shows the opencode.json custom OpenAI-compatible provider block." data-tip-effect="Adds your active model to OpenCode backed by Callosa.">OpenCode</button>
+            <button data-snippet="cursor" data-tip-title="Cursor / Cline / Continue" data-tip-what="Shows the Base URL, API Key, and Model ID fields for IDE agents." data-tip-effect="Paste these three values into your IDE extension settings.">Cursor</button>
           </div>
           <pre class="snippet mono" id="snippetCode"></pre>
-          <button class="btn" id="copySnippetBtn">Copy snippet</button>
+          <button class="btn" id="copySnippetBtn"
+                  data-tip-title="Copy Snippet"
+                  data-tip-what="Copies the currently displayed client configuration snippet to your clipboard."
+                  data-tip-effect="Ready to paste into your terminal or config file.">Copy snippet</button>
         </div>
       </div>
 
@@ -186,7 +229,10 @@
             <h2>Live activity</h2>
             <p>Latest events from the cognitive proxy bus.</p>
           </div>
-          <button class="btn btn-sm" id="viewAllActivityBtn">View all</button>
+          <button class="btn btn-sm" id="viewAllActivityBtn"
+                  data-tip-title="View All Activity"
+                  data-tip-what="Switches to the full Activity tab with category filters and up to 120 recent events."
+                  data-tip-effect="Lets you inspect intuitions, verbs, scans, requests, and errors.">View all</button>
         </div>
         <div class="mini-feed" id="miniFeed"></div>
       </div>
@@ -211,7 +257,10 @@
             <h2>Locira</h2>
             <p id="lociraMetaText">Checking…</p>
           </div>
-          <a class="btn btn-sm hidden" id="lociraOpenLink" href="#" target="_blank" rel="noopener">Open Locira UI ↗</a>
+          <a class="btn btn-sm hidden" id="lociraOpenLink" href="#" target="_blank" rel="noopener"
+             data-tip-title="Open Locira UI"
+             data-tip-what="Opens the connected Locira web dashboard and 3D brain visualizer in a new tab."
+             data-tip-effect="Lets you inspect individual memories, graph links, trust scores, and live recall pulses.">Open Locira UI ↗</a>
         </div>
         <div class="locira-url mono" id="lociraUrlText"></div>
       </div>
@@ -239,13 +288,13 @@
                   data-tip-effect="The server keeps its own 150-event log; reloading or rescanning refills the view.">Clear</button>
         </div>
         <div class="filter-row" id="activityFilters" role="tablist" aria-label="Activity filters">
-          <button class="filter-chip active" data-filter="all">All</button>
-          <button class="filter-chip" data-filter="intuition">Intuitions</button>
-          <button class="filter-chip" data-filter="verb">Verbs</button>
-          <button class="filter-chip" data-filter="scan">Scans</button>
-          <button class="filter-chip" data-filter="request">Requests</button>
-          <button class="filter-chip" data-filter="config">Config</button>
-          <button class="filter-chip" data-filter="error">Errors</button>
+          <button class="filter-chip active" data-filter="all" data-tip-title="All Events" data-tip-what="Displays every event kind from the live proxy bus." data-tip-effect="Shows complete chronological trace.">All</button>
+          <button class="filter-chip" data-filter="intuition" data-tip-title="Intuitions" data-tip-what="Filters to subconscious memories that cleared the gate and injected mid-thought." data-tip-effect="Verify which saved facts fired on recent turns.">Intuitions</button>
+          <button class="filter-chip" data-filter="verb" data-tip-title="Conscious Verbs" data-tip-what="Filters to explicit [walk #ID] or <brain/> lookups triggered by the LLM itself." data-tip-effect="Confirms when the model requested deep linked notes.">Verbs</button>
+          <button class="filter-chip" data-filter="scan" data-tip-title="Scans" data-tip-what="Filters to network discovery sweeps and thought-clause recall scans." data-tip-effect="Shows recall latency and gate ratio (ρ) evaluations.">Scans</button>
+          <button class="filter-chip" data-filter="request" data-tip-title="Requests" data-tip-what="Filters to request start and completion lifecycle events." data-tip-effect="Summarizes total turn latency, scans, intuitions, and verbs.">Requests</button>
+          <button class="filter-chip" data-filter="config" data-tip-title="Config Changes" data-tip-what="Filters to model switches, mounted brain toggles, presets, and settings saves." data-tip-effect="Tracks when configuration changed live.">Config</button>
+          <button class="filter-chip" data-filter="error" data-tip-title="Errors" data-tip-what="Filters to failed upstream requests or discovery/proxy errors." data-tip-effect="Highlights connectivity issues to investigate.">Errors</button>
         </div>
         <div class="feed" id="activityFeed"></div>
       </div>
@@ -281,11 +330,18 @@
             <span class="preset-desc">Memory surfaces aggressively, early and often.</span>
           </button>
           <button class="preset-card" data-preset="neural_thalamus"
-                  data-tip-title="Neural Thalamus (v2.1)"
-                  data-tip-what="CPU-only Tier 1 ONNX + Tier 2 Qwen3-0.6B Q8_0 cascade with W4 universal_gated inner voice and literal preservation."
-                  data-tip-effect="Cuts homonym &amp; polarity FPs by 48-100% with zero GPU VRAM.">
+                  data-tip-title="Neural Thalamus (Everyday Low-FA)"
+                  data-tip-what="CPU-only Tier 1 ONNX + Tier 2 Qwen3-0.6B Q8_0 cascade with W4 universal_gated inner voice (scale=0.86, prefilter=0.35, t1=0.45, t2=0.35)."
+                  data-tip-effect="Best general-purpose default — 2.5%–5.0% false alarms with zero GPU VRAM.">
             <span class="preset-name">Neural Thalamus</span>
-            <span class="preset-desc">Zero-VRAM cascade + W4 universal_gated inner voice.</span>
+            <span class="preset-desc">Everyday cascade &middot; Low false alarms (S0).</span>
+          </button>
+          <button class="preset-card" data-preset="focused_recall"
+                  data-tip-title="Focused Recall (Taught Domain — S2)"
+                  data-tip-what="Dial-In Sweep sweet spot keeping Neural Thalamus Cascade active while gently opening recall (scale=0.60, prefilter=0.15, t1=0.35, t2=0.30, top-k=8/5, clause=16)."
+                  data-tip-effect="2.5× more In-Brain recalls on taught domains (M9/M10 winner).">
+            <span class="preset-name">Focused Recall</span>
+            <span class="preset-desc">2.5&times; recall on taught domain brains (S2).</span>
           </button>
         </div>
       </div>
@@ -293,51 +349,51 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head"><h2>Server</h2><p>Bind address and browser behavior. Port changes live-rebind without a restart.</p></div>
-          <div class="field-row">
-            <span class="field-label">Bind host</span>
+          <div class="field-row" data-tip-title="Bind Host" data-tip-what="Network interface Callosa listens on for the Studio GUI and /v1 OpenAI proxy." data-tip-effect="0.0.0.0 allows LAN agents to connect; 127.0.0.1 restricts access to this machine only.">
+            <span class="field-label">Bind host<span class="help-dot">?</span></span>
             <select id="setHost" class="field-control">
               <option value="0.0.0.0">0.0.0.0 (all interfaces)</option>
               <option value="127.0.0.1">127.0.0.1 (localhost only)</option>
             </select>
           </div>
-          <div class="field-row">
-            <span class="field-label">Proxy port</span>
+          <div class="field-row" data-tip-title="Proxy Port" data-tip-what="TCP port serving both Callosa Studio and /v1 OpenAI proxy endpoints (default 8790)." data-tip-effect="Changing this rebinds live without restarting and redirects your browser tab.">
+            <span class="field-label">Proxy port<span class="help-dot">?</span></span>
             <input type="number" id="setPort" class="field-control num" min="1" max="65535" step="1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Auto-open browser on start</span>
+          <div class="field-row" data-tip-title="Auto-Open Browser" data-tip-what="Automatically opens Callosa in your default browser when launched without --no-open." data-tip-effect="Turn off when running Callosa headless as a background service.">
+            <span class="field-label">Auto-open browser on start<span class="help-dot">?</span></span>
             <label class="ios-switch"><input type="checkbox" id="setAutoOpen" /><span class="ios-track"></span></label>
           </div>
         </div>
 
         <div class="card">
           <div class="card-head"><h2>Network sweep</h2><p>What the Rescan sweep covers and how Locira is found.</p></div>
-          <div class="field-row">
-            <span class="field-label">Scan LAN /24 subnets</span>
+          <div class="field-row" data-tip-title="Scan LAN /24 Subnets" data-tip-what="Probes all .1–.254 addresses on active private LAN subnets plus ARP neighbors in addition to localhost." data-tip-effect="Disable for instant localhost-only rescans on large or strict networks.">
+            <span class="field-label">Scan LAN /24 subnets<span class="help-dot">?</span></span>
             <label class="ios-switch"><input type="checkbox" id="setLanScan" /><span class="ios-track"></span></label>
           </div>
-          <div class="field-row">
-            <span class="field-label">Locira port</span>
+          <div class="field-row" data-tip-title="Locira Port" data-tip-what="TCP port checked on localhost and LAN hosts when auto-discovering Locira (default 8777)." data-tip-effect="Change only if your Locira UI runs on a non-default port.">
+            <span class="field-label">Locira port<span class="help-dot">?</span></span>
             <input type="number" id="setLociraPort" class="field-control num" min="1" max="65535" step="1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Scan timeout (ms)</span>
+          <div class="field-row" data-tip-title="Scan Timeout (ms)" data-tip-what="Maximum TCP connect wait per host:port during concurrent discovery sweeps (80–5000 ms)." data-tip-effect="Lower values speed up scans; raise to 500–1000ms for slower Wi-Fi or VPN links.">
+            <span class="field-label">Scan timeout (ms)<span class="help-dot">?</span></span>
             <input type="number" id="setScanTimeout" class="field-control num" min="80" max="5000" step="10" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Scan ports <span class="field-hint">comma-separated</span></span>
+          <div class="field-row" data-tip-title="Scan Ports" data-tip-what="Comma-separated ports probed for OpenAI (/v1/models) or Ollama (/api/tags) servers." data-tip-effect="Add custom inference ports here; fewer ports finish rescans faster.">
+            <span class="field-label">Scan ports <span class="field-hint">comma-separated</span><span class="help-dot">?</span></span>
             <input type="text" id="setScanPorts" class="field-control mono" placeholder="8000, 8080, 11434" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Manual LLM URLs <span class="field-hint">comma-separated</span></span>
+          <div class="field-row" data-tip-title="Manual LLM URLs" data-tip-what="Explicit OpenAI-compatible /v1 endpoints probed directly even across VLANs, VPNs, or Tailscale." data-tip-effect="Always scanned even when LAN /24 sweep is turned off.">
+            <span class="field-label">Manual LLM URLs <span class="field-hint">comma-separated</span><span class="help-dot">?</span></span>
             <input type="text" id="setManualUrls" class="field-control mono" placeholder="http://198.51.100.10:8000/v1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Locira URL override</span>
+          <div class="field-row" data-tip-title="Locira URL Override" data-tip-what="Forces Callosa to connect to one exact Locira URL instead of auto-discovering." data-tip-effect="Leave blank for automatic localhost/LAN detection.">
+            <span class="field-label">Locira URL override<span class="help-dot">?</span></span>
             <input type="text" id="setLociraOverride" class="field-control mono" placeholder="http://127.0.0.1:8777" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Upstream API key</span>
+          <div class="field-row" data-tip-title="Upstream API Key" data-tip-what="Optional bearer token forwarded to upstream LLM servers that require authentication." data-tip-effect="Leave blank for local inference servers; stored locally in state.json.">
+            <span class="field-label">Upstream API key<span class="help-dot">?</span></span>
             <input type="text" id="setApiKey" class="field-control mono" placeholder="optional" />
           </div>
         </div>
@@ -345,40 +401,40 @@
 
       <div class="card">
         <div class="card-head"><h2>Cognitive loop</h2><p>What the cognitive layer does to each proxied turn.</p></div>
-        <div class="field-row">
-          <span class="field-label">Cognitive memory enabled</span>
+        <div class="field-row" data-tip-title="Cognitive Memory Enabled" data-tip-what="Master switch for subconscious recall, Neural Thalamus gating, and conscious <brain/> verbs (mirrors sidebar switch)." data-tip-effect="Off turns Callosa into a transparent pass-through proxy.">
+          <span class="field-label">Cognitive memory enabled<span class="help-dot">?</span></span>
           <label class="ios-switch"><input type="checkbox" id="setCogEnabled" /><span class="ios-track"></span></label>
         </div>
-        <div class="field-row">
-          <span class="field-label">Subconscious &lt;intuition&gt; flashes</span>
+        <div class="field-row" data-tip-title="Subconscious Flashes" data-tip-what="Watches the LLM's streamed <think> clauses and injects matching memories before a mistake happens." data-tip-effect="Off stops automatic background interrupts while keeping conscious verbs available.">
+          <span class="field-label">Subconscious &lt;intuition&gt; flashes<span class="help-dot">?</span></span>
           <label class="ios-switch"><input type="checkbox" id="setSubconscious" /><span class="ios-track"></span></label>
         </div>
-        <div class="field-row">
-          <span class="field-label">Conscious &lt;brain/&gt; verbs</span>
+        <div class="field-row" data-tip-title="Conscious Brain Verbs" data-tip-what="Allows the LLM to request extra detail mid-thought using [walk #ID] or <brain op='...'/>." data-tip-effect="Disable if a small model hallucinates tool tags or you want automatic hints only.">
+          <span class="field-label">Conscious &lt;brain/&gt; verbs<span class="help-dot">?</span></span>
           <label class="ios-switch"><input type="checkbox" id="setConsciousVerbs" /><span class="ios-track"></span></label>
         </div>
-        <div class="field-row">
-          <span class="field-label">Hide injected XML downstream</span>
+        <div class="field-row" data-tip-title="Hide Injected XML Downstream" data-tip-what="Strips internal <intuition> and <mem> XML blocks from output returned to your client agent." data-tip-effect="Keep on for clean agent transcripts; turn off when debugging raw memory blocks.">
+          <span class="field-label">Hide injected XML downstream<span class="help-dot">?</span></span>
           <label class="ios-switch"><input type="checkbox" id="setHideXml" /><span class="ios-track"></span></label>
         </div>
-        <div class="field-row">
-          <span class="field-label">Prompt caching</span>
+        <div class="field-row" data-tip-title="Prompt Caching" data-tip-what="Sends cache_prompt: true so llama-server and compatible engines reuse KV-cache across mid-thought resumes." data-tip-effect="Speeds up multi-interrupt reasoning turns on local servers.">
+          <span class="field-label">Prompt caching<span class="help-dot">?</span></span>
           <label class="ios-switch"><input type="checkbox" id="setCachePrompt" /><span class="ios-track"></span></label>
         </div>
-        <div class="field-row">
-          <span class="field-label">Locira 3D telemetry</span>
+        <div class="field-row" data-tip-title="Locira 3D Telemetry" data-tip-what="Sends lightweight fire-and-forget recall/injection pulses to Locira's /v1/telemetry/event." data-tip-effect="Lights up Locira's 3D Brain view live; off silences telemetry HTTP calls.">
+          <span class="field-label">Locira 3D telemetry<span class="help-dot">?</span></span>
           <label class="ios-switch"><input type="checkbox" id="setTelemetry" /><span class="ios-track"></span></label>
         </div>
-        <div class="field-row">
-          <span class="field-label">Continuation mode</span>
+        <div class="field-row" data-tip-title="Continuation Mode" data-tip-what="Controls how Callosa resumes the LLM after injecting a memory mid-thought." data-tip-effect="auto tries native prefix continuation and falls back to bounded turns if unsupported.">
+          <span class="field-label">Continuation mode<span class="help-dot">?</span></span>
           <div class="segmented" id="contSeg" role="tablist" aria-label="Continuation mode">
-            <button data-mode="auto">Auto</button>
-            <button data-mode="prefix">Prefix</button>
-            <button data-mode="bounded">Bounded</button>
+            <button data-mode="auto" data-tip-title="Auto Continuation" data-tip-what="Tries native prefix:true first, then falls back cleanly on HTTP 400/422." data-tip-effect="Recommended for mixed local and cloud backends.">Auto</button>
+            <button data-mode="prefix" data-tip-title="Prefix Continuation" data-tip-what="Forces assistant prefix resumption for fastest mid-thought continuation." data-tip-effect="Best for local llama-server/vLLM engines that support prefix:true.">Prefix</button>
+            <button data-mode="bounded" data-tip-title="Bounded Continuation" data-tip-what="Always resumes using standard separate message turns." data-tip-effect="Maximum compatibility for strict OpenAI endpoints.">Bounded</button>
           </div>
         </div>
-        <div class="field-row">
-          <span class="field-label">Subconscious top-k</span>
+        <div class="field-row" data-tip-title="Subconscious Top-K" data-tip-what="Number of candidate memories fetched from Locira on each thought-clause scan (1–24)." data-tip-effect="6 for everyday S0, 8 for Focused Recall S2; higher values broaden recall slightly.">
+          <span class="field-label">Subconscious top-k<span class="help-dot">?</span></span>
           <input type="number" id="setTopK" class="field-control num" min="1" max="24" step="1" />
         </div>
       </div>
@@ -387,8 +443,8 @@
         <div class="card-head"><h2>Neural Thalamus (CPU, 0 VRAM)</h2><p>Two-tier CPU gate &amp; contextual inner-voice distiller (ONNX INT8 + Qwen3-0.6B Q8_0 GGUF).</p></div>
         <div class="grid-2">
           <div>
-            <div class="field-row">
-              <span class="field-label">Thalamus mode</span>
+            <div class="field-row" data-tip-title="Thalamus Mode" data-tip-what="Selects the CPU-only gating engine that filters Locira candidates before interrupting the LLM." data-tip-effect="Always keep Cascade on: Dial-In tests showed mode=off crashed accuracy (p=0.008) and Tier-1 alone hit 72.5% false alarms.">
+              <span class="field-label">Thalamus mode<span class="help-dot">?</span></span>
               <select id="setThalamusMode" class="field-control">
                 <option value="off">Off (Heuristic)</option>
                 <option value="shadow">Shadow (Telemetry only)</option>
@@ -397,53 +453,53 @@
                 <option value="cascade">Cascade (Tier 1 + Tier 2)</option>
               </select>
             </div>
-            <div class="field-row">
-              <span class="field-label">Injection style</span>
+            <div class="field-row" data-tip-title="Injection Style" data-tip-what="Formats injected memories either as first-person inner voice or legacy <intuition> XML tags." data-tip-effect="inner_voice integrates naturally with reasoning models and reduces redundant repeats.">
+              <span class="field-label">Injection style<span class="help-dot">?</span></span>
               <select id="setInjectionStyle" class="field-control">
                 <option value="xml">Legacy XML (&lt;intuition&gt;)</option>
                 <option value="inner_voice">First-person inner voice</option>
               </select>
             </div>
-            <div class="field-row">
-              <span class="field-label">Inner-voice prompt</span>
+            <div class="field-row" data-tip-title="Inner-Voice Prompt Mode" data-tip-what="Controls the wording template for inner-voice whispers and optional [walk #ID] hints." data-tip-effect="universal_gated (W4) prevents self-triggered walks unless a linked note is truly relevant.">
+              <span class="field-label">Inner-voice prompt<span class="help-dot">?</span></span>
               <select id="setIvPromptMode" class="field-control">
                 <option value="universal_gated">universal_gated (W4)</option>
                 <option value="conversational">conversational (W2)</option>
                 <option value="standard">standard (W1)</option>
               </select>
             </div>
-            <div class="field-row">
-              <span class="field-label">Echo inner voice downstream</span>
+            <div class="field-row" data-tip-title="Echo Inner Voice Downstream" data-tip-what="Includes Callosa's injected first-person whisper inside the final streamed response sent to your agent." data-tip-effect="Off keeps agent output clean; turn on when inspecting whispers directly.">
+              <span class="field-label">Echo inner voice downstream<span class="help-dot">?</span></span>
               <label class="ios-switch"><input type="checkbox" id="setEchoIv" /><span class="ios-track"></span></label>
             </div>
-            <div class="field-row">
-              <span class="field-label">Literal preservation fallback</span>
+            <div class="field-row" data-tip-title="Literal Preservation Fallback" data-tip-what="Checks that exact flags, ports, headers, and numbers survive Tier-2 rewriting." data-tip-effect="If Tier-2 drops a critical literal, Callosa falls back to the exact unrewritten memory text.">
+              <span class="field-label">Literal preservation fallback<span class="help-dot">?</span></span>
               <label class="ios-switch"><input type="checkbox" id="setLitFallback" /><span class="ios-track"></span></label>
             </div>
           </div>
           <div>
-            <div class="field-row">
-              <span class="field-label">Tier 1 ONNX bundle</span>
+            <div class="field-row" data-tip-title="Tier 1 ONNX Bundle" data-tip-what="Path to the CPU INT8 ONNX classifier zip (tier1_nano_int8.zip, ~174 MB, 0 VRAM)." data-tip-effect="Auto-detected under ~/.local/share/callosa/models/; leave empty to disable Tier 1.">
+              <span class="field-label">Tier 1 ONNX bundle<span class="help-dot">?</span></span>
               <input type="text" id="setT1Path" class="field-control mono" placeholder="tier1_nano_int8.zip" />
             </div>
-            <div class="field-row">
-              <span class="field-label">Tier 1 τ_inject</span>
+            <div class="field-row" data-tip-title="Tier 1 Inject Threshold (τ)" data-tip-what="Minimum Tier-1 probability required to forward a candidate memory to Tier 2 (or inject in tier1 mode)." data-tip-effect="0.45 for everyday S0, 0.35 for Focused Recall S2; lower values pass more candidates.">
+              <span class="field-label">Tier 1 τ_inject<span class="help-dot">?</span></span>
               <input type="number" id="setT1Tau" class="field-control num" min="0.05" max="0.95" step="0.01" />
             </div>
-            <div class="field-row">
-              <span class="field-label">Tier 2 GGUF path</span>
+            <div class="field-row" data-tip-title="Tier 2 GGUF Path" data-tip-what="Path to the optional CPU Qwen3-0.6B Q8_0 GGUF distiller (~610 MB, 0 VRAM)." data-tip-effect="Verifies relevance and rewrites memories into concise first-person thoughts.">
+              <span class="field-label">Tier 2 GGUF path<span class="help-dot">?</span></span>
               <input type="text" id="setT2Gguf" class="field-control mono" placeholder="qwen3-0.6b-Q8_0.gguf" />
             </div>
-            <div class="field-row">
-              <span class="field-label">Tier 2 server URL</span>
+            <div class="field-row" data-tip-title="Tier 2 Server URL" data-tip-what="Optional external llama-server URL to reuse instead of Callosa spawning its own CPU Tier-2 process." data-tip-effect="Leave blank to let Callosa auto-manage the local CPU llama-server.">
+              <span class="field-label">Tier 2 server URL<span class="help-dot">?</span></span>
               <input type="text" id="setT2Url" class="field-control mono" placeholder="optional http://127.0.0.1:..." />
             </div>
-            <div class="field-row">
-              <span class="field-label">Tier 2 τ_inject</span>
+            <div class="field-row" data-tip-title="Tier 2 Inject Threshold (τ)" data-tip-what="Minimum Tier-2 injection probability required to splice the distilled inner voice." data-tip-effect="0.35 for everyday S0, 0.30 for Focused Recall S2; protects precision against homonyms.">
+              <span class="field-label">Tier 2 τ_inject<span class="help-dot">?</span></span>
               <input type="number" id="setT2Tau" class="field-control num" min="0.01" max="0.99" step="0.01" />
             </div>
-            <div class="field-row">
-              <span class="field-label">Loop min clause</span>
+            <div class="field-row" data-tip-title="Loop Min Clause" data-tip-what="Minimum tokens in a clause before Tier-1 loop-detection checks whether reasoning is spinning." data-tip-effect="5 catches repetitive loops early without flagging short transitions.">
+              <span class="field-label">Loop min clause<span class="help-dot">?</span></span>
               <input type="number" id="setLoopMinClause" class="field-control num" min="1" max="50" step="1" />
             </div>
           </div>
@@ -453,52 +509,52 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head"><h2>Gate</h2><p>The Metacognitive Interrupt Gate decides what fires mid-thought.</p></div>
-          <div class="field-row">
-            <span class="field-label">Threshold sensitivity <span class="field-hint mono" id="thresholdScaleVal">1.00×</span></span>
+          <div class="field-row" data-tip-title="Threshold Sensitivity" data-tip-what="Global multiplier applied to every lobe's firing threshold before computing ρ = salience / (τ × scale)." data-tip-effect="0.86× for everyday S0, 0.60× for Focused Recall S2; lower fires more readily, higher stays quieter.">
+            <span class="field-label">Threshold sensitivity <span class="field-hint mono" id="thresholdScaleVal">1.00×</span><span class="help-dot">?</span></span>
             <input type="range" id="setThresholdScale" min="0.4" max="2" step="0.01" class="field-range" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Cooldown tokens</span>
+          <div class="field-row" data-tip-title="Cooldown Tokens" data-tip-what="Minimum reasoning tokens that must pass after an intuition before another subconscious interrupt can fire." data-tip-effect="Gives the model space to absorb each hint without back-to-back chatter.">
+            <span class="field-label">Cooldown tokens<span class="help-dot">?</span></span>
             <input type="number" id="setCooldown" class="field-control num" min="0" max="2000" step="1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Max subconscious interrupts</span>
+          <div class="field-row" data-tip-title="Max Subconscious Interrupts" data-tip-what="Hard cap on automatic intuition whispers allowed during a single turn (0–24)." data-tip-effect="Prevents runaway interruptions on long reasoning chains; 0 disables automatic flashes.">
+            <span class="field-label">Max subconscious interrupts<span class="help-dot">?</span></span>
             <input type="number" id="setMaxInterrupts" class="field-control num" min="0" max="24" step="1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Max conscious verbs</span>
+          <div class="field-row" data-tip-title="Max Conscious Verbs" data-tip-what="Hard cap on explicit [walk #ID] / <brain/> lookups executed in one turn (0–24)." data-tip-effect="Stops recursive memory queries if a model loops on verb calls.">
+            <span class="field-label">Max conscious verbs<span class="help-dot">?</span></span>
             <input type="number" id="setMaxVerbs" class="field-control num" min="0" max="24" step="1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Whisper max tokens</span>
+          <div class="field-row" data-tip-title="Whisper Max Tokens" data-tip-what="Approximate token budget (~4 chars/token) for each injected subconscious whisper (40–1000)." data-tip-effect="Longer notes are trimmed with an optional [walk #ID] hint to fetch full text on demand.">
+            <span class="field-label">Whisper max tokens<span class="help-dot">?</span></span>
             <input type="number" id="setWhisperTokens" class="field-control num" min="40" max="1000" step="10" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Mem max tokens</span>
+          <div class="field-row" data-tip-title="Mem Max Tokens" data-tip-what="Maximum token budget for <mem> blocks returned from conscious [walk #ID] / <brain/> calls (60–1200)." data-tip-effect="1200 preserves complete offline tables, code snippets, and derivations.">
+            <span class="field-label">Mem max tokens<span class="help-dot">?</span></span>
             <input type="number" id="setMemTokens" class="field-control num" min="60" max="1200" step="10" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Conflict boost</span>
+          <div class="field-row" data-tip-title="Conflict Boost" data-tip-what="Salience multiplier when a memory supersedes an already-cited record or carries anchor_changed=true." data-tip-effect="Higher values ensure updated rules immediately override stale memories.">
+            <span class="field-label">Conflict boost<span class="help-dot">?</span></span>
             <input type="number" id="setConflictBoost" class="field-control num" min="1" max="3" step="0.01" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Title overlap dedup</span>
+          <div class="field-row" data-tip-title="Title Overlap Dedup" data-tip-what="Jaccard similarity cutoff comparing new candidates against titles already injected this turn (0.1–1.0)." data-tip-effect="Lower values suppress near-duplicate reminders more aggressively.">
+            <span class="field-label">Title overlap dedup<span class="help-dot">?</span></span>
             <input type="number" id="setOverlap" class="field-control num" min="0.1" max="1" step="0.01" />
           </div>
         </div>
 
         <div class="card">
           <div class="card-head"><h2>Monitor</h2><p>How the thought stream is chunked and grounded before recall.</p></div>
-          <div class="field-row">
-            <span class="field-label">Min clause tokens</span>
+          <div class="field-row" data-tip-title="Min Clause Tokens" data-tip-what="Minimum tokens buffered before a sentence boundary triggers a Locira recall scan." data-tip-effect="24 for everyday S0, 16 for Focused Recall S2; lower scans shorter clauses sooner.">
+            <span class="field-label">Min clause tokens<span class="help-dot">?</span></span>
             <input type="number" id="setMinClause" class="field-control num" min="4" max="120" step="1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Max window tokens</span>
+          <div class="field-row" data-tip-title="Max Window Tokens" data-tip-what="Force-flushes the thought buffer for a scan after this many tokens even without punctuation." data-tip-effect="Keeps recall responsive on long run-on reasoning paragraphs.">
+            <span class="field-label">Max window tokens<span class="help-dot">?</span></span>
             <input type="number" id="setMaxWindow" class="field-control num" min="8" max="256" step="1" />
           </div>
-          <div class="field-row">
-            <span class="field-label">Max entity anchors</span>
+          <div class="field-row" data-tip-title="Max Entity Anchors" data-tip-what="Number of key identifiers kept from recent thoughts and appended as [ctx: ...] to recall queries." data-tip-effect="Keeps vague pronoun clauses grounded on the active topic; 0 disables anchors.">
+            <span class="field-label">Max entity anchors<span class="help-dot">?</span></span>
             <input type="number" id="setAnchors" class="field-control num" min="0" max="12" step="1" />
           </div>
 
@@ -514,11 +570,276 @@
       </div>
 
       <div class="action-bar">
-        <button class="btn btn-accent btn-lg" id="saveSettingsBtn">Save &amp; Apply</button>
+        <button class="btn btn-accent btn-lg" id="saveSettingsBtn"
+                data-tip-title="Save & Apply Settings"
+                data-tip-what="Validates all fields, writes state.json atomically, and applies changes immediately."
+                data-tip-effect="Live-rebinds the proxy if host/port changed and refreshes discovery if network settings changed.">Save &amp; Apply</button>
         <button class="btn btn-ghost" id="resetSettingsBtn"
                 data-tip-title="Reset to defaults"
                 data-tip-what="Restores every shipped default while keeping your current default model and mounted brains."
                 data-tip-effect="Applies immediately; the page redirects itself if the bind host or port changed.">Reset to defaults</button>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: BRAIN TRAINER ============ -->
+    <section class="view" id="view-trainer">
+      <div class="card hidden" id="trainerOfflineCard"
+           data-tip-title="Brain Trainer Service Offline"
+           data-tip-what="Callosa Studio proxies Brain Trainer jobs to the companion Python service on http://127.0.0.1:8795."
+           data-tip-effect="Start ./brain_trainer/run.sh in a terminal, then click Retry.">
+        <div class="notice-box">
+          <strong>Brain Trainer backend is not running yet.</strong> Start it with <code>./brain_trainer/run.sh</code> (listens on <code>http://127.0.0.1:8795</code>), then click
+          <button type="button" class="btn btn-sm btn-accent" id="trainerRetryBtn" style="margin-left:8px;"
+                  data-tip-title="Retry Connection"
+                  data-tip-what="Re-checks /api/trainer/status on the Brain Trainer backend (:8795)."
+                  data-tip-effect="Unlocks training controls and loads your Brains/ library as soon as it responds.">Retry</button>
+        </div>
+      </div>
+
+      <div class="card" id="trainerMainCard">
+        <div class="trainer-head">
+          <div>
+            <span class="trainer-badge">100% Offline Knowledge &middot; Zero Hollow Pointers</span>
+            <h2 style="margin:6px 0 4px;">Build a self-contained domain brain</h2>
+            <p class="card-sub" style="margin:0;">Websearch runs <em>only during training</em>. Finished <code>.ctxpack</code> brains keep formulas, tables, and rules inside memory — rewriting &ldquo;check the docs&rdquo; stubs while preserving real operational links and local IPs.</p>
+          </div>
+          <div class="trainer-head-actions">
+            <a class="btn btn-sm" href="/trainer/report" target="_blank" rel="noopener"
+               data-tip-title="500-Question Benchmark Report"
+               data-tip-what="Plain-English HTML report comparing M0–M10 across Coding, Math, Medicine, Physics, and Ham Radio."
+               data-tip-effect="Opens interactive charts, infographics, and audit tables in a new tab.">Benchmark ↗</a>
+            <a class="btn btn-sm" href="/trainer/dialin" target="_blank" rel="noopener"
+               data-tip-title="Recall &amp; Gate Dial-In Report"
+               data-tip-what="Interactive ROC &amp; operating-point report comparing Callosa presets S0–S6 on In-Brain vs Out-of-Brain questions."
+               data-tip-effect="Shows why Cascade mode is mandatory and when to pick S0 vs Focused Recall (S2).">Dial-In ↗</a>
+            <div class="trainer-mode-box"
+                 data-tip-title="Advanced Power-User Mode"
+                 data-tip-what="Toggles between the super-simple 3-step trainer and full power-user controls (Docker + Pi Agent sandbox, websearch providers, memory architecture, and raw logs)."
+                 data-tip-effect="Saved in your browser automatically; safe to toggle any time.">
+              <span style="font-size:12.5px; font-weight:600;">Advanced</span>
+              <label class="ios-switch">
+                <input type="checkbox" id="trAdvSwitch" aria-label="Toggle Brain Trainer Advanced Mode" />
+                <span class="ios-track"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="trainer-form-grid">
+          <div class="tr-field full">
+            <label for="trTopicInput">1. What should this brain learn?<span class="help-dot">?</span></label>
+            <input id="trTopicInput" type="text" placeholder="e.g., Ham Radio RF &amp; Part 97, SQLite Concurrency, Organic Chemistry, CNC G-Code…"
+                   data-tip-title="Training Topic"
+                   data-tip-what="The subject or technical skill you want this brain to master completely offline."
+                   data-tip-effect="Plans research subtopics, distills offline knowledge, and names the exported .ctxpack bundle." />
+            <div class="tr-chips">
+              <button type="button" class="tr-chip" data-tr-topic="Python Asyncio & SQLite Concurrency"
+                      data-tip-title="Quick Fill: Coding" data-tip-what="Populates a focused Coding & Concurrency topic." data-tip-effect="Ready to train with one click.">Coding</button>
+              <button type="button" class="tr-chip" data-tr-topic="Number Theory & Modular Arithmetic"
+                      data-tip-title="Quick Fill: Math" data-tip-what="Populates a Number Theory & Proofs topic." data-tip-effect="Ready to train with one click.">Math</button>
+              <button type="button" class="tr-chip" data-tr-topic="Clinical Acid-Base & Pharmacology"
+                      data-tip-title="Quick Fill: Medicine" data-tip-what="Populates a Clinical Medicine topic." data-tip-effect="Ready to train with one click.">Medicine</button>
+              <button type="button" class="tr-chip" data-tr-topic="Classical Mechanics & Electromagnetism"
+                      data-tip-title="Quick Fill: Physics" data-tip-what="Populates a core Physics topic." data-tip-effect="Ready to train with one click.">Physics</button>
+              <button type="button" class="tr-chip" data-tr-topic="Amateur Radio RF, Antennas & FCC Part 97"
+                      data-tip-title="Quick Fill: Ham Radio" data-tip-what="Populates an Amateur Radio & RF Engineering topic." data-tip-effect="Ready to train with one click.">Ham Radio</button>
+            </div>
+          </div>
+
+          <div class="tr-field">
+            <label for="trLlmUrl">2. LLM Endpoint URL</label>
+            <input id="trLlmUrl" class="mono" type="text" placeholder="http://127.0.0.1:8000/v1"
+                   data-tip-title="LLM Endpoint URL"
+                   data-tip-what="OpenAI-compatible /v1 endpoint used to plan research and distill offline memories."
+                   data-tip-effect="Auto-discovered from your local LLM servers; edit manually for remote hosts." />
+          </div>
+          <div class="tr-field">
+            <label for="trLlmModel">Model</label>
+            <select id="trLlmModel"
+                    data-tip-title="Training Model"
+                    data-tip-what="Choose which model distills evidence into self-contained memories."
+                    data-tip-effect="Selecting your main Callosa model runs pure self-learning.">
+              <option value="">Loading…</option>
+            </select>
+          </div>
+
+          <div class="tr-field full">
+            <label>3. Training Style</label>
+            <div class="tr-seg-group" id="trPresetSeg">
+              <button type="button" class="tr-seg-btn" data-tr-preset="fast"
+                      data-tip-title="Fast Preset (~40 memories)"
+                      data-tip-what="Compact run with Hook → DeepRef pairs and anti-pointer rewriting, skipping Sleep consolidation."
+                      data-tip-effect="Finishes in ~2–4 minutes — great for quick experiments.">
+                <strong>Fast</strong><span>~40 memories &middot; 2–4 min</span>
+              </button>
+              <button type="button" class="tr-seg-btn active" data-tr-preset="offline_mastery"
+                      data-tip-title="Offline Mastery Preset (Benchmark Winner — M9)"
+                      data-tip-what="Compact standalone pfc/neocortex cards (<=1,020 chars for <180ms rerank), zero amygdala noise, strict anti-pointer rewriting, and Sleep off to preserve fresh trust=1.0."
+                      data-tip-effect="Combines proven paired-lift winners (M4 error-driven + M2 facts) with 27x higher recall activity than oversized M6 notes.">
+                <strong>Offline Mastery</strong><span>Recommended &middot; M9 Fast Facts</span>
+              </button>
+              <button type="button" class="tr-seg-btn" data-tr-preset="deep_research"
+                      data-tip-title="Deep Research Preset (~180 memories)"
+                      data-tip-what="Multi-query research with rich reference packs, graph linking, and Sleep/Dream consolidation."
+                      data-tip-effect="Best for building comprehensive permanent domain brains.">
+                <strong>Deep Research</strong><span>~180 memories &middot; Multi-Cycle</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="tr-field full">
+            <label for="trNotes">Optional Local Notes / Files (paste text or drop .txt/.md)</label>
+            <textarea id="trNotes" rows="3" placeholder="Optional: paste private docs, formulas, or drop a .md/.txt file here…"
+                      data-tip-title="Local Study Notes"
+                      data-tip-what="Optional private material fed straight into the isolated sandbox."
+                      data-tip-effect="Can train completely offline when websearch is disabled in Advanced Mode."></textarea>
+          </div>
+        </div>
+
+        <!-- Power-user drawer -->
+        <div class="tr-adv hidden" id="trAdvPanel">
+          <div class="tr-adv-grid">
+            <div class="tr-adv-card">
+              <h4>Sandbox &amp; Agent</h4>
+              <label class="tr-sm">Engine
+                <select id="trEngine"
+                        data-tip-title="Sandbox Engine"
+                        data-tip-what="Local Isolated Sandbox runs immediately in a jailed folder. Docker + Pi Agent launches @mariozechner/pi-coding-agent inside an isolated container."
+                        data-tip-effect="Container mode enforces RAM/CPU limits and mounts the locira-brain-builder skill.">
+                  <option value="local_isolated">Local Isolated Sandbox (Instant)</option>
+                  <option value="docker_pi">Docker + Pi Coding Agent</option>
+                </select>
+              </label>
+              <div class="tr-row2">
+                <label class="tr-sm">RAM <input id="trDockerMem" class="mono" type="text" value="2g" data-tip-title="Container RAM" data-tip-what="Memory cap passed as --memory to Docker." data-tip-effect="Prevents runaway resource usage." /></label>
+                <label class="tr-sm">CPUs <input id="trDockerCpu" class="mono" type="text" value="2" data-tip-title="Container CPUs" data-tip-what="CPU cap passed as --cpus to Docker." data-tip-effect="Limits container CPU cores." /></label>
+              </div>
+              <button type="button" class="btn btn-sm" id="trBuildDockerBtn"
+                      data-tip-title="Build Pi Sandbox Image"
+                      data-tip-what="Builds callosa-brain-trainer:latest from brain_trainer/sandbox/Dockerfile."
+                      data-tip-effect="Prepares Node 22 + Pi Agent + websearch extension for containerized runs.">Build Docker Image</button>
+              <span class="tr-hint" id="trDockerStatus"></span>
+            </div>
+
+            <div class="tr-adv-card">
+              <h4>Training Websearch</h4>
+              <label class="tr-switch-row"
+                     data-tip-title="Training-Time Websearch"
+                     data-tip-what="Enables websearch strictly while gathering study material."
+                     data-tip-effect="Final exported brains are always 100% offline with URLs rewritten out.">
+                <span>Allow Websearch</span>
+                <span class="ios-switch"><input type="checkbox" id="trWebSwitch" checked /><span class="ios-track"></span></span>
+              </label>
+              <label class="tr-sm">Provider<span class="help-dot">?</span>
+                <select id="trWsProvider"
+                        data-tip-title="Websearch Provider"
+                        data-tip-what="Auto Free uses Wikipedia REST, EuropePMC, arXiv, and DuckDuckGo with no API key. Also supports SearXNG, Brave, Tavily, and Exa."
+                        data-tip-effect="Used by both local research and the Pi Agent sandbox tool.">
+                  <option value="duckduckgo">Auto Free (Wikipedia / EuropePMC / arXiv / DDG)</option>
+                  <option value="searxng">SearXNG (Self-Hosted)</option>
+                  <option value="brave">Brave Search</option>
+                  <option value="tavily">Tavily</option>
+                  <option value="exa">Exa</option>
+                </select>
+              </label>
+              <label class="tr-sm">API Key / SearXNG URL
+                <input id="trWsKey" class="mono" type="password" placeholder="Optional for DuckDuckGo"
+                       data-tip-title="Search Credentials" data-tip-what="API key for Brave/Tavily/Exa, or base URL for SearXNG." data-tip-effect="Never saved inside the exported brain." />
+              </label>
+              <div class="tr-row2">
+                <label class="tr-sm">Queries <input id="trMaxQ" type="number" min="1" max="20" value="8" data-tip-title="Max Queries" data-tip-what="Subtopic queries researched per run." data-tip-effect="More queries expand breadth." /></label>
+                <label class="tr-sm">Pages/Q <input id="trMaxP" type="number" min="1" max="5" value="3" data-tip-title="Pages Per Query" data-tip-what="Pages cleaned and ingested per query." data-tip-effect="More pages add factual depth." /></label>
+              </div>
+            </div>
+
+            <div class="tr-adv-card">
+              <h4>Memory Architecture</h4>
+              <label class="tr-sm">Method<span class="help-dot">?</span>
+                <select id="trMethod"
+                        data-tip-title="Training Method"
+                        data-tip-what="Select how memories are structured, linked, and consolidated."
+                        data-tip-effect="M9 (compact error-driven facts) and M10 (internet-trained → offline facts) won our 500-Q benchmark for speed and paired recall lift.">
+                  <option value="M9_scaled_error_driven_facts" selected>M9: Scaled Error-Driven Facts (Recommended)</option>
+                  <option value="M10_web_researched_mastery">M10: Internet-Trained → Offline Facts</option>
+                  <option value="M8_comprehensive_offline_mastery">M8: Comprehensive Offline Mastery</option>
+                  <option value="M4_error_driven">M4: Error-Driven Blind Spots (Top Lift)</option>
+                  <option value="M2_atomic_facts">M2: Atomic Fact Cards</option>
+                  <option value="M7_curiosity_dream">M7: Curiosity / Dream Loop</option>
+                  <option value="M6_callosa_native_hybrid">M6: Callosa-Native Hybrid</option>
+                  <option value="M5_graph_sleep">M5: Two-Tier Graph + Sleep</option>
+                  <option value="M3_trap_playbook">M3: Trap / Playbook</option>
+                  <option value="M1_raw_chunks">M1: Raw Chunks</option>
+                </select>
+              </label>
+              <div class="tr-row2">
+                <label class="tr-sm">Target Mems <input id="trTargetMems" type="number" min="6" max="500" value="100" data-tip-title="Target Memory Count" data-tip-what="Approximate total memories to create." data-tip-effect="Paired methods split this into Hooks + DeepRefs." /></label>
+                <label class="tr-sm">Temp <input id="trTemp" type="number" min="0" max="1" step="0.05" value="0.2" data-tip-title="Temperature" data-tip-what="Sampling randomness during distillation." data-tip-effect="0.1–0.25 keeps formulas exact." /></label>
+              </div>
+              <label class="tr-switch-row"
+                     data-tip-title="No Hollow Pointers (Preserve Operational Links)"
+                     data-tip-what="Rewrites hollow 'check the docs/manual' stubs into real offline facts while preserving actionable LAN IPs, ports, dashboards, APIs, and tool links."
+                     data-tip-effect="Keeps facts self-contained offline without losing real endpoints you need.">
+                <span>Strict Anti-Pointer Rewrite</span>
+                <span class="ios-switch"><input type="checkbox" id="trStrictPtr" checked /><span class="ios-track"></span></span>
+              </label>
+              <label class="tr-switch-row"
+                     data-tip-title="Hook → DeepRef [walk #ID] Links"
+                     data-tip-what="Links compact trigger Hooks to rich Deep Reference notes via supports edges."
+                     data-tip-effect="Allows Callosa to expand full offline details on demand via [walk #ID].">
+                <span>Link Hook → DeepRef</span>
+                <span class="ios-switch"><input type="checkbox" id="trLinks" checked /><span class="ios-track"></span></span>
+              </label>
+              <label class="tr-switch-row"
+                     data-tip-title="Locira Sleep Consolidation"
+                     data-tip-what="Merges duplicates, prunes noise, and adds cross-topic links after training."
+                     data-tip-effect="Off by default for fresh reference brains: our 500-Q benchmark found Sleep lowered initial trust (1.00 → 0.94–0.97) on brand-new notes.">
+                <span>Run Locira Sleep</span>
+                <span class="ios-switch"><input type="checkbox" id="trSleep" /><span class="ios-track"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="tr-cta">
+          <button type="button" class="btn btn-accent btn-lg" id="trStartBtn"
+                  data-tip-title="Start Training Run"
+                  data-tip-what="Runs the full sandbox → research → distill → link/sleep → audit → .ctxpack export pipeline."
+                  data-tip-effect="Streams progress, learned memory cards, and console logs live below.">✦ Train Brain</button>
+          <button type="button" class="btn btn-ghost hidden" id="trStopBtn"
+                  data-tip-title="Stop Run" data-tip-what="Cancels the running training job." data-tip-effect="Stops cleanly without touching live brains.">Stop</button>
+          <span class="tr-hint">Saves to <code>Brains/custom/</code> &middot; Standalone UI also runs at <code>:8795</code></span>
+        </div>
+      </div>
+
+      <div class="card hidden" id="trProgCard">
+        <div class="card-head">
+          <div>
+            <h3 id="trProgTitle">Training…</h3>
+            <p class="card-sub" id="trProgLabel">Initializing sandbox</p>
+          </div>
+          <span class="tr-pct" id="trProgPct"
+                data-tip-title="Training Progress"
+                data-tip-what="Overall completion percentage across Sandbox, Research, Distill, Link/Sleep, Audit, and Export."
+                data-tip-effect="Updates live via Server-Sent Events.">0%</span>
+        </div>
+        <div class="tr-bar"><div class="tr-bar-fill" id="trProgFill" style="width:0%"></div></div>
+        <div class="tr-mem-stream" id="trMemStream"></div>
+        <pre class="tr-console mono hidden" id="trConsole"
+             data-tip-title="Sandbox Console Log"
+             data-tip-what="Streams raw progress and diagnostic lines from the active training sandbox (visible in Advanced Mode)."
+             data-tip-effect="Helpful for inspecting websearch hits, rewrites, or Docker + Pi agent steps."></pre>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Brains Library (<code>Brains/</code>)</h3>
+            <p class="card-sub">Download any portable <code>.ctxpack</code> or install it into live Locira with one click.</p>
+          </div>
+          <button type="button" class="btn btn-sm" id="trRefreshLibBtn"
+                  data-tip-title="Refresh Library" data-tip-what="Re-scans Brains/ for exported .ctxpack files." data-tip-effect="Updates item counts and sizes.">↻ Refresh</button>
+        </div>
+        <div class="tr-lib-grid" id="trLibGrid"><div class="empty-note">Open Brain Trainer to load library.</div></div>
       </div>
     </section>
 

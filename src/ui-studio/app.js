@@ -20,6 +20,7 @@ const VIEWS = {
   studio: { title: 'Overview', sub: 'Your cognitive studio at a glance — endpoint, models, memory and live activity.' },
   models: { title: 'Models', sub: 'Every OpenAI-compatible server Callosa found on this machine and your LAN. Click a model to make it the default.' },
   memory: { title: 'Memory', sub: 'Locira brains mounted into the cognitive loop. Mount or unmount brains live.' },
+  trainer: { title: 'Brain Trainer', sub: 'Build 100% offline, self-contained Locira domain brains with Simple or Advanced Power-User controls.' },
   activity: { title: 'Activity', sub: 'Live stream of proxy requests, scans, intuitions and conscious verbs.' },
   settings: { title: 'Settings', sub: 'Zero-CLI control of the proxy, network sweep, cognitive gate and monitor.' },
 };
@@ -725,6 +726,9 @@ function switchView(name) {
   if (name === 'settings' && appStatus) {
     populateSettingsForm(appStatus.config);
   }
+  if (name === 'trainer') {
+    refreshTrainerPanel();
+  }
   window.scrollTo({ top: 0 });
 }
 
@@ -985,3 +989,211 @@ async function init() {
 }
 
 init();
+
+/* ============ Brain Trainer Page (/api/trainer/* proxy) ============ */
+(function initTrainerPage() {
+  let trPreset = 'offline_mastery';
+  let trJobId = null;
+  let trEs = null;
+
+  const setTrAdv = (on) => {
+    const sw = $('trAdvSwitch');
+    if (!sw) return;
+    sw.checked = on;
+    $('trAdvPanel').classList.toggle('hidden', !on);
+    $('trConsole').classList.toggle('hidden', !on);
+    localStorage.setItem('callosa-trainer-adv', on ? '1' : '0');
+  };
+  setTrAdv(localStorage.getItem('callosa-trainer-adv') === '1');
+  if ($('trAdvSwitch')) $('trAdvSwitch').addEventListener('change', (e) => setTrAdv(e.target.checked));
+
+  document.querySelectorAll('.tr-chip').forEach((c) => {
+    c.addEventListener('click', () => { $('trTopicInput').value = c.dataset.trTopic; });
+  });
+  const trNotesEl = $('trNotes');
+  if (trNotesEl) {
+    trNotesEl.addEventListener('dragover', (e) => { e.preventDefault(); });
+    trNotesEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        trNotesEl.value += (trNotesEl.value ? '\n\n' : '') + reader.result;
+        toast(`Loaded ${f.name} into Local Notes`);
+      };
+      reader.readAsText(f);
+    });
+  }
+  const TR_PRESETS = {
+    fast: { method: 'M9_scaled_error_driven_facts', target: 40, q: 4, p: 2, links: true, sleep: false },
+    offline_mastery: { method: 'M9_scaled_error_driven_facts', target: 120, q: 10, p: 3, links: true, sleep: false },
+    deep_research: { method: 'M7_curiosity_dream', target: 180, q: 14, p: 3, links: true, sleep: true },
+  };
+  document.querySelectorAll('#trPresetSeg .tr-seg-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      trPreset = b.dataset.trPreset;
+      document.querySelectorAll('#trPresetSeg .tr-seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      const d = TR_PRESETS[trPreset];
+      if (d) {
+        $('trMethod').value = d.method;
+        $('trTargetMems').value = d.target;
+        $('trMaxQ').value = d.q;
+        $('trMaxP').value = d.p;
+        $('trLinks').checked = d.links;
+        $('trSleep').checked = d.sleep;
+      }
+    });
+  });
+
+  window.refreshTrainerPanel = async function refreshTrainerPanel() {
+    try {
+      const r = await fetch('/api/trainer/status');
+      const d = await r.json();
+      const online = !!d.online;
+      $('trainerOfflineCard').classList.toggle('hidden', online);
+      $('trStartBtn').disabled = !online;
+      if (!online) return;
+      const srvs = d.llm_servers || [];
+      const sel = $('trLlmModel');
+      sel.innerHTML = '';
+      if (srvs.length) {
+        if (!$('trLlmUrl').value) $('trLlmUrl').value = srvs[0].base_url;
+        srvs.forEach((s) => (s.models || []).forEach((m) => {
+          const o = document.createElement('option');
+          o.value = m; o.textContent = m; o.dataset.url = s.base_url;
+          sel.appendChild(o);
+        }));
+      } else {
+        sel.innerHTML = '<option value="local">local</option>';
+      }
+      if (d.docker_build && d.docker_build.status !== 'idle') {
+        $('trDockerStatus').textContent = `Image: ${d.docker_build.status}`;
+      }
+      loadTrLibrary();
+    } catch (_) {
+      $('trainerOfflineCard').classList.remove('hidden');
+    }
+  };
+
+  async function loadTrLibrary() {
+    try {
+      const r = await fetch('/api/trainer/brains');
+      const d = await r.json();
+      const box = $('trLibGrid');
+      const list = d.brains || [];
+      if (!list.length) { box.innerHTML = '<div class="empty-note">No .ctxpack brains yet.</div>'; return; }
+      box.innerHTML = list.map((b) => `
+        <div class="tr-lib-card" data-tip-title="${escapeHtml(b.brain_id)}" data-tip-what="Method: ${escapeHtml(b.method)} | ${b.items} items | ${b.edges} links | ${((b.pointer_rate || 0)*100).toFixed(1)}% pointers" data-tip-effect="Download or install into live Locira.">
+          <strong style="font-size:13px; word-break:break-word;">${escapeHtml(b.brain_id)}</strong>
+          <span class="tr-hint">${escapeHtml(b.group)} &middot; ${b.avg_words} avg w &middot; ${b.size_kb} KB</span>
+          <div class="tr-lib-actions">
+            <a class="btn btn-sm" href="/api/trainer/brains/download?path=${encodeURIComponent(b.rel_path)}"
+               data-tip-title="Download ${escapeHtml(b.brain_id)}.ctxpack"
+               data-tip-what="Downloads the portable offline Locira brain bundle (${b.size_kb} KB)."
+               data-tip-effect="Back it up or share it with another Locira instance.">↓ .ctxpack</a>
+            <button type="button" class="btn btn-accent btn-sm tr-inst-btn" data-path="${escapeHtml(b.rel_path)}"
+                    data-tip-title="Install into Live Locira"
+                    data-tip-what="Imports ${escapeHtml(b.brain_id)} into your running Locira server via locira pack install."
+                    data-tip-effect="Makes the brain available to mount in the Memory tab.">Install</button>
+          </div>
+        </div>
+      `).join('');
+      box.querySelectorAll('.tr-inst-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const res = await fetch('/api/trainer/brains/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: btn.dataset.path }) });
+          const jd = await res.json();
+          toast(jd.ok ? 'Installed brain into Locira!' : `Install error: ${jd.stderr || jd.error}`, !jd.ok);
+        });
+      });
+    } catch (_) {}
+  }
+
+  if ($('trRetryBtn')) $('trRetryBtn').addEventListener('click', window.refreshTrainerPanel);
+  if ($('trRefreshLibBtn')) $('trRefreshLibBtn').addEventListener('click', loadTrLibrary);
+  if ($('trLlmModel')) $('trLlmModel').addEventListener('change', (e) => {
+    const o = e.target.selectedOptions[0];
+    if (o && o.dataset.url) $('trLlmUrl').value = o.dataset.url;
+  });
+  if ($('trBuildDockerBtn')) $('trBuildDockerBtn').addEventListener('click', async () => {
+    const r = await fetch('/api/trainer/sandbox/build-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const d = await r.json();
+    $('trDockerStatus').textContent = d.ok ? 'Building image…' : `Error: ${d.error}`;
+  });
+  if ($('trStartBtn')) $('trStartBtn').addEventListener('click', async () => {
+    const topic = $('trTopicInput').value.trim();
+    if (!topic) { toast('Enter a topic first', true); return; }
+    $('trProgCard').classList.remove('hidden');
+    $('trMemStream').innerHTML = '';
+    $('trConsole').textContent = '';
+    $('trProgTitle').textContent = `Training: ${topic}`;
+    $('trStartBtn').disabled = true;
+    $('trStopBtn').classList.remove('hidden');
+    const r = await fetch('/api/trainer/jobs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic,
+        preset: trPreset,
+        llm_base_url: $('trLlmUrl').value.trim(),
+        llm_model: $('trLlmModel').value.trim(),
+        notes_text: $('trNotes').value,
+        sandbox_engine: $('trEngine').value,
+        docker_memory: $('trDockerMem').value.trim() || '2g',
+        docker_cpus: $('trDockerCpu').value.trim() || '2',
+        enable_websearch: $('trWebSwitch').checked,
+        websearch_provider: $('trWsProvider').value,
+        websearch_api_key: $('trWsKey').value.trim(),
+        searxng_url: $('trWsProvider').value === 'searxng' ? $('trWsKey').value.trim() : '',
+        max_search_queries: parseInt($('trMaxQ').value, 10) || 8,
+        max_pages_per_query: parseInt($('trMaxP').value, 10) || 3,
+        method: $('trMethod').value,
+        target_memories: parseInt($('trTargetMems').value, 10) || 100,
+        temperature: parseFloat($('trTemp').value) || 0.2,
+        anti_pointer_strict: $('trStrictPtr').checked,
+        enable_links: $('trLinks').checked,
+        enable_sleep: $('trSleep').checked,
+      }),
+    });
+    const d = await r.json();
+    if (!d.ok) { $('trStartBtn').disabled = false; $('trStopBtn').classList.add('hidden'); toast(d.error || 'Start failed', true); return; }
+    trJobId = d.job.id;
+    if (trEs) trEs.close();
+    trEs = new EventSource(`/api/trainer/jobs/${trJobId}/events`);
+    trEs.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        const p = msg.data || {};
+        if (msg.type === 'stage' || msg.type === 'snapshot') {
+          $('trProgPct').textContent = `${p.pct || 0}%`;
+          $('trProgFill').style.width = `${p.pct || 0}%`;
+          $('trProgLabel').textContent = p.label || '';
+        } else if (msg.type === 'log') {
+          const box = $('trConsole');
+          box.textContent += (box.textContent ? '\n' : '') + p.msg;
+          box.scrollTop = box.scrollHeight;
+        } else if (msg.type === 'memory') {
+          const card = document.createElement('div');
+          card.className = 'tr-mem-card';
+          card.dataset.tipTitle = p.title || 'Learned Memory';
+          card.dataset.tipWhat = `Region: ${p.brain_region || 'neocortex'} — ${(p.content || '').slice(0, 220)}`;
+          card.dataset.tipEffect = 'Saved inside the exported offline .ctxpack bundle.';
+          card.innerHTML = `<strong>${escapeHtml(p.title)}</strong><span class="tr-hint">${escapeHtml(p.brain_region)}</span><div>${escapeHtml((p.content || '').slice(0, 140))}…</div>`;
+          $('trMemStream').prepend(card);
+        } else if (msg.type === 'done') {
+          $('trStartBtn').disabled = false; $('trStopBtn').classList.add('hidden');
+          $('trProgTitle').textContent = `Ready: ${p.brain_id}.ctxpack (${p.items} memories, ${((p.pointer_rate || 0)*100).toFixed(1)}% ptr)`;
+          loadTrLibrary();
+          trEs.close();
+        } else if (msg.type === 'error' || msg.type === 'cancelled') {
+          $('trStartBtn').disabled = false; $('trStopBtn').classList.add('hidden');
+          $('trProgTitle').textContent = msg.type === 'error' ? `Failed: ${p.error}` : 'Cancelled';
+          trEs.close();
+        }
+      } catch (_) {}
+    };
+  });
+  if ($('trStopBtn')) $('trStopBtn').addEventListener('click', async () => {
+    if (trJobId) await fetch('/api/trainer/jobs/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job_id: trJobId }) });
+  });
+})();

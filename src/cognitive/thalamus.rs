@@ -776,6 +776,34 @@ impl Tier1OnnxScorer {
         })
     }
 
+    pub fn score_candidates_with_budget(
+        &self,
+        task_goal: &str,
+        clause: &str,
+        candidates: &[Candidate],
+        top_k: usize,
+        soft_deadline: Option<Instant>,
+    ) -> Result<Vec<ThalamusScore>, String> {
+        let mut subset = candidates.to_vec();
+        subset.sort_by(|a, b| b.normalized_ratio.total_cmp(&a.normalized_ratio));
+        subset.truncate(top_k.max(1));
+        let mut out = Vec::with_capacity(subset.len());
+        for c in &subset {
+            let score = self.score_one(task_goal, clause, c)?;
+            let confident_inject = score.action_label == 2 && score.p_inject() >= 0.75;
+            out.push(score);
+            if confident_inject {
+                break;
+            }
+            if let Some(dl) = soft_deadline {
+                if Instant::now() >= dl {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+
     pub fn score_candidates(
         &self,
         task_goal: &str,
@@ -783,14 +811,7 @@ impl Tier1OnnxScorer {
         candidates: &[Candidate],
         top_k: usize,
     ) -> Result<Vec<ThalamusScore>, String> {
-        let mut subset = candidates.to_vec();
-        subset.sort_by(|a, b| b.normalized_ratio.total_cmp(&a.normalized_ratio));
-        subset.truncate(top_k.max(1));
-        let mut out = Vec::with_capacity(subset.len());
-        for c in &subset {
-            out.push(self.score_one(task_goal, clause, c)?);
-        }
-        Ok(out)
+        self.score_candidates_with_budget(task_goal, clause, candidates, top_k, None)
     }
 }
 
@@ -1318,10 +1339,18 @@ impl ThalamusManager {
             Ok(s) => s,
             Err(e) => return handle_err(e, t0.elapsed().as_secs_f64() * 1000.0, turn_state.loop_streak),
         };
+        let soft_dl = Instant::now()
+            + Duration::from_millis(cfg_t1.tier1_timeout_ms.saturating_sub(25).max(15));
         let t1_join = tokio::time::timeout(
             Duration::from_millis(cfg.tier1_timeout_ms),
             tokio::task::spawn_blocking(move || {
-                scorer.score_candidates(&goal_owned, &clause_owned, &elig_owned, cfg_t1.tier1_top_k)
+                scorer.score_candidates_with_budget(
+                    &goal_owned,
+                    &clause_owned,
+                    &elig_owned,
+                    cfg_t1.tier1_top_k,
+                    Some(soft_dl),
+                )
             }),
         )
         .await;

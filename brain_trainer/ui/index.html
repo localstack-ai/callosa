@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Callosa Brain Trainer — Offline Knowledge Studio</title>
+<link rel="icon" type="image/png" href="/logo.png" />
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('callosa-studio-theme');
+      var t = (saved === 'dark' || saved === 'light')
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+    } catch (_) {}
+  })();
+</script>
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="/logo.png" alt="Callosa logo" class="brand-logo" />
+      <div class="brand-text">
+        <span class="brand-name">Brain Trainer</span>
+        <span class="brand-sub">Callosa Studio</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="mainNav" aria-label="Views">
+      <button class="nav-item active" data-view="train"
+              data-tip-title="Train a Brain"
+              data-tip-what="Create a new 100% offline, self-contained Locira domain brain from any topic, notes, or training-time web research."
+              data-tip-effect="Exports a portable .ctxpack file into your Brains/ folder ready to mount in Callosa.">
+        <svg viewBox="0 0 20 20" class="nav-ico"><path d="M10 2.5 12.2 7l5 .7-3.6 3.5.9 5L10 13.8 5.5 16.2l.9-5L2.8 7.7l5-.7L10 2.5Z"/></svg>
+        <span>Train Brain</span>
+      </button>
+      <button class="nav-item" data-view="library"
+              data-tip-title="Brains Library"
+              data-tip-what="Browse all portable .ctxpack brains saved inside Brains/ with item counts, word richness, pointer rate, and file sizes."
+              data-tip-effect="Download any brain or install it directly into your running Locira server with one click.">
+        <svg viewBox="0 0 20 20" class="nav-ico"><rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/></svg>
+        <span>Brains Library</span>
+        <span class="nav-badge hidden" id="navLibBadge">0</span>
+      </button>
+      <button class="nav-item" data-view="jobs"
+              data-tip-title="Training Runs"
+              data-tip-what="Inspect live and recent training jobs, raw agent console logs, and audit metrics."
+              data-tip-effect="Track progress or cancel a running job cleanly.">
+        <svg viewBox="0 0 20 20" class="nav-ico"><path d="M2.5 10h3l2-5.5 3.5 11 2.5-7 1.5 1.5h2.5"/></svg>
+        <span>Runs &amp; Logs</span>
+      </button>
+      <a class="nav-item" href="/report" target="_blank" id="navReportLink"
+         data-tip-title="500-Question Benchmark Report"
+         data-tip-what="Plain-English HTML report comparing M0–M10 across Coding, Math, Medicine, Physics, and Ham Radio."
+         data-tip-effect="Opens the interactive graphs, infographics, and tables in a new tab.">
+        <svg viewBox="0 0 20 20" class="nav-ico"><path d="M4 16V9M10 16V4M16 16v-5"/></svg>
+        <span>Benchmark ↗</span>
+      </a>
+      <a class="nav-item" href="/dialin" target="_blank" id="navDialinLink"
+         data-tip-title="Recall &amp; Gate Dial-In Report"
+         data-tip-what="Operating-point sweep comparing Callosa presets S0–S6 on In-Brain vs Out-of-Brain questions."
+         data-tip-effect="Shows why Neural Thalamus Cascade is mandatory and when to pick S0 vs Focused Recall (S2).">
+        <svg viewBox="0 0 20 20" class="nav-ico"><circle cx="10" cy="10" r="6.5"/><path d="M10 10l4-3M10 3.5v2M3.5 10h2M14.5 10h2"/></svg>
+        <span>Dial-In ↗</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="cog-card"
+           data-tip-title="Advanced Power-User Mode"
+           data-tip-what="Switches between the super-simple 3-step trainer and full controls for Docker + Pi Agent sandbox, websearch providers, memory architecture, and console logs."
+           data-tip-effect="Saved in your browser automatically; safe to toggle any time.">
+        <div class="cog-card-head">
+          <span class="cog-card-title">Advanced Mode</span>
+          <label class="ios-switch">
+            <input type="checkbox" id="advSwitch" aria-label="Toggle Advanced Mode" />
+            <span class="ios-track"></span>
+          </label>
+        </div>
+        <div class="cog-state" id="advStateText">Simple 3-step UI</div>
+      </div>
+      <a class="nav-item" href="http://127.0.0.1:8790/studio" target="_blank" rel="noopener"
+         style="justify-content:center; margin-top:8px; font-size:12.5px; color:var(--muted);"
+         data-tip-title="Open Callosa Studio"
+         data-tip-what="Opens the live Callosa Studio proxy dashboard on http://127.0.0.1:8790/studio."
+         data-tip-effect="Mount trained brains, switch presets (Neural Thalamus / Focused Recall), and inspect live activity.">Callosa Studio ↗</a>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-titles">
+        <h1 id="viewTitle">Train a Brain</h1>
+        <p id="viewSub">Teach your local LLM to actually learn knowledge — so it works 100% offline.</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="chip" id="llmChip"
+              data-tip-title="LLM Endpoint Status"
+              data-tip-what="Shows whether a local OpenAI-compatible LLM server (Radiance, Switchgear, Ollama, vLLM, LM Studio) was discovered."
+              data-tip-effect="Required to distill research into rich offline memories.">
+          <span class="chip-dot" id="llmDot"></span><span id="llmText">LLM: scanning…</span>
+        </span>
+        <span class="chip" id="lociraChip"
+              data-tip-title="Locira Status"
+              data-tip-what="Checks if your live Locira memory server is running on :8777 or :8779 for 1-click brain installation."
+              data-tip-effect="Training always works in an isolated sandbox even when live Locira is offline.">
+          <span class="chip-dot" id="lociraDot"></span><span id="lociraText">Locira: —</span>
+        </span>
+        <span class="chip" id="sandboxChip"
+              data-tip-title="Sandbox Engine"
+              data-tip-what="Shows whether Docker + Pi Agent is ready or if the built-in Local Isolated Sandbox will run."
+              data-tip-effect="Local Isolated Sandbox works immediately with zero extra setup.">
+          <span class="chip-dot" id="sandboxDot"></span><span id="sandboxText">Sandbox: —</span>
+        </span>
+        <button class="btn btn-sm theme-toggle" id="themeToggleBtn" type="button"
+                data-tip-title="Appearance Theme"
+                data-tip-what="Switches between Callosa Studio Light and Dark themes."
+                data-tip-effect="Saved in your browser immediately with no reload.">
+          <span id="themeToggleIcon">☾</span><span id="themeToggleLabel">Dark</span>
+        </button>
+        <button class="btn btn-sm" id="refreshBtn" type="button"
+                data-tip-title="Refresh Discovery"
+                data-tip-what="Re-scans local LLM endpoints, Locira, Docker status, and your Brains/ library."
+                data-tip-effect="Updates dropdowns and status chips immediately.">↻ Refresh</button>
+      </div>
+    </header>
+
+    <!-- ============ VIEW: TRAIN ============ -->
+    <section class="view active" id="view-train">
+      <div class="hero-card">
+        <div class="hero-badge">100% Offline Knowledge &middot; Zero Hollow Pointers</div>
+        <h2>Build a self-contained domain brain in 3 simple steps</h2>
+        <p class="hero-sub">Websearch runs <em>only during training</em> to gather facts, formulas, and tables. The finished <code>.ctxpack</code> brain learns everything directly inside memory — rewriting &ldquo;check the docs&rdquo; stubs while preserving real operational links and local IPs.</p>
+
+        <div class="form-grid">
+          <div class="field full">
+            <label for="topicInput">1. What should this brain learn?<span class="help-dot">?</span></label>
+            <input id="topicInput" type="text" placeholder="e.g., Ham Radio RF & Part 97, SQLite Concurrency, Organic Chemistry, CNC G-Code…"
+                   data-tip-title="Training Topic"
+                   data-tip-what="The subject or technical skill you want the brain to master completely offline."
+                   data-tip-effect="Used to plan study subtopics, gather training-time evidence, and name the exported .ctxpack file." />
+            <div class="quick-chips">
+              <button type="button" class="quick-chip" data-topic="Python Asyncio & SQLite Concurrency"
+                      data-tip-title="Quick Topic" data-tip-what="Fill in Python Asyncio & SQLite Concurrency." data-tip-effect="Populates the topic box instantly.">Coding</button>
+              <button type="button" class="quick-chip" data-topic="Number Theory & Modular Arithmetic"
+                      data-tip-title="Quick Topic" data-tip-what="Fill in Number Theory & Modular Arithmetic." data-tip-effect="Populates the topic box instantly.">Math</button>
+              <button type="button" class="quick-chip" data-topic="Clinical Acid-Base & Pharmacology"
+                      data-tip-title="Quick Topic" data-tip-what="Fill in Clinical Acid-Base & Pharmacology." data-tip-effect="Populates the topic box instantly.">Medicine</button>
+              <button type="button" class="quick-chip" data-topic="Classical Mechanics & Electromagnetism"
+                      data-tip-title="Quick Topic" data-tip-what="Fill in Classical Mechanics & Electromagnetism." data-tip-effect="Populates the topic box instantly.">Physics</button>
+              <button type="button" class="quick-chip" data-topic="Amateur Radio RF, Antennas & FCC Part 97"
+                      data-tip-title="Quick Topic" data-tip-what="Fill in Amateur Radio RF, Antennas & FCC Part 97." data-tip-effect="Populates the topic box instantly.">Ham Radio</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="llmUrlInput">2. LLM Endpoint URL<span class="help-dot">?</span></label>
+            <input id="llmUrlInput" class="mono" type="text" placeholder="http://127.0.0.1:8000/v1"
+                   data-tip-title="LLM Endpoint URL"
+                   data-tip-what="OpenAI-compatible /v1 API endpoint used to plan research and distill offline memories."
+                   data-tip-effect="Auto-filled when a local server is detected; edit manually for remote or custom ports." />
+          </div>
+
+          <div class="field">
+            <label for="llmModelSelect">Model<span class="help-dot">?</span></label>
+            <div class="inline-row">
+              <select id="llmModelSelect"
+                      data-tip-title="LLM Model"
+                      data-tip-what="Select which discovered model will read sources and write self-contained offline memories."
+                      data-tip-effect="Using the same model you run in Callosa gives pure self-learning.">
+                <option value="">Scanning…</option>
+              </select>
+              <input id="llmModelCustom" class="mono hidden" type="text" placeholder="model-id"
+                     data-tip-title="Custom Model ID"
+                     data-tip-what="Enter an explicit model identifier if it was not auto-listed by /v1/models."
+                     data-tip-effect="Passed verbatim to the LLM endpoint during training." />
+            </div>
+          </div>
+
+          <div class="field full">
+            <label>3. Training Style</label>
+            <div class="seg-group" id="presetSeg">
+              <button type="button" class="seg-btn" data-preset="fast"
+                      data-tip-title="Fast Preset (~40 memories)"
+                      data-tip-what="Quick training run with compact Hook → DeepRef pairs and anti-pointer rewriting."
+                      data-tip-effect="Best for testing a new topic in 2–4 minutes without Sleep consolidation.">
+                <strong>Fast</strong><span>~40 memories &middot; 2–4 min</span>
+              </button>
+              <button type="button" class="seg-btn active" data-preset="offline_mastery"
+                      data-tip-title="Offline Mastery Preset (Benchmark Winner — M9)"
+                      data-tip-what="Compact standalone pfc/neocortex cards (<=1,020 chars for fast <180ms reranking), zero amygdala false-positive noise, strict anti-pointer rewriting, and Sleep off to preserve fresh trust=1.0."
+                      data-tip-effect="Combines the two proven paired-lift winners (M4 error-driven + M2 facts) — 27x higher recall activity than oversized M6 notes.">
+                <strong>Offline Mastery</strong><span>Recommended &middot; M9 Fast Facts</span>
+              </button>
+              <button type="button" class="seg-btn" data-preset="deep_research"
+                      data-tip-title="Deep Research Preset (~180 memories)"
+                      data-tip-what="Broad multi-query web research with deeper reference packs, graph linking, and Sleep/Dream consolidation."
+                      data-tip-effect="Takes longer but builds the most comprehensive offline reference brain.">
+                <strong>Deep Research</strong><span>~180 memories &middot; Multi-Cycle</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field full">
+            <label for="notesInput">Optional Local Notes / Documentation (paste text or drop a .md/.txt file)</label>
+            <textarea id="notesInput" rows="3" placeholder="Optional: paste reference notes, cheat sheets, formulas, or drag a .txt/.md file here…"
+                      data-tip-title="Local Study Material"
+                      data-tip-what="Optional private notes or documentation fed directly into the training sandbox."
+                      data-tip-effect="Distilled into rich offline memories — you can even disable websearch in Advanced Mode to train 100% locally."></textarea>
+          </div>
+        </div>
+
+        <!-- ============ ADVANCED POWER-USER DRAWER ============ -->
+        <div class="adv-panel hidden" id="advPanel">
+          <div class="adv-head">
+            <h3>Power-User Configuration</h3>
+            <span class="pill-info">Sandbox &middot; Websearch &middot; Cognitive Architecture</span>
+          </div>
+          <div class="adv-grid">
+            <div class="adv-card">
+              <h4>Sandbox &amp; Agent Engine</h4>
+              <label class="field-sm">Execution Engine
+                <select id="sandboxEngineSelect"
+                        data-tip-title="Sandbox Engine"
+                        data-tip-what="Choose between Local Isolated Sandbox (zero setup, jailed run dir) or Docker + Pi Agent (isolated container running @mariozechner/pi-coding-agent with websearch extension)."
+                        data-tip-effect="Docker + Pi Agent isolates tool calls inside a container with CPU/RAM caps.">
+                  <option value="local_isolated">Local Isolated Sandbox (Instant)</option>
+                  <option value="docker_pi">Docker + Pi Coding Agent</option>
+                </select>
+              </label>
+              <div class="adv-row2">
+                <label class="field-sm">Docker RAM
+                  <input id="dockerMemInput" class="mono" type="text" value="2g"
+                         data-tip-title="Docker Memory Limit" data-tip-what="Maximum RAM allocated to the sandbox container." data-tip-effect="Passed as --memory to docker run." />
+                </label>
+                <label class="field-sm">Docker CPUs
+                  <input id="dockerCpuInput" class="mono" type="text" value="2"
+                         data-tip-title="Docker CPU Limit" data-tip-what="Maximum CPU cores allocated to the sandbox container." data-tip-effect="Passed as --cpus to docker run." />
+                </label>
+              </div>
+              <button type="button" class="btn btn-sm" id="buildDockerBtn"
+                      data-tip-title="Build Docker + Pi Image"
+                      data-tip-what="Builds callosa-brain-trainer:latest from brain_trainer/sandbox/Dockerfile (Node 22 + Pi agent + websearch extension)."
+                      data-tip-effect="Runs in the background and streams build status into the Logs tab.">Build Docker Image</button>
+              <span class="hint-sm" id="dockerBuildStatus"></span>
+            </div>
+
+            <div class="adv-card">
+              <h4>Training-Time Websearch</h4>
+              <label class="switch-row"
+                     data-tip-title="Enable Websearch"
+                     data-tip-what="Allows the trainer to search the web ONLY during training-time research."
+                     data-tip-effect="Exported brains are always 100% offline with URLs stripped and rewritten.">
+                <span>Allow Websearch during training</span>
+                <span class="ios-switch"><input type="checkbox" id="enableWebSwitch" checked /><span class="ios-track"></span></span>
+              </label>
+              <label class="field-sm">Search Provider<span class="help-dot">?</span>
+                <select id="wsProviderSelect"
+                        data-tip-title="Websearch Provider"
+                        data-tip-what="Auto Free uses Wikipedia REST, EuropePMC, arXiv, and DuckDuckGo with no API key. SearXNG, Brave, Tavily, and Exa are also supported."
+                        data-tip-effect="Passed to both the local trainer and the Pi Agent sandbox extension.">
+                  <option value="duckduckgo">Auto Free (Wikipedia / EuropePMC / arXiv / DDG)</option>
+                  <option value="searxng">SearXNG (Self-Hosted)</option>
+                  <option value="brave">Brave Search (API Key)</option>
+                  <option value="tavily">Tavily (API Key)</option>
+                  <option value="exa">Exa (API Key)</option>
+                </select>
+              </label>
+              <label class="field-sm">API Key / SearXNG URL
+                <input id="wsKeyInput" class="mono" type="password" placeholder="Optional for DuckDuckGo"
+                       data-tip-title="Provider Credentials"
+                       data-tip-what="API key for Brave/Tavily/Exa, or base URL for self-hosted SearXNG."
+                       data-tip-effect="Used only for the current training run; never stored inside the exported brain." />
+              </label>
+              <div class="adv-row2">
+                <label class="field-sm">Max Queries
+                  <input id="maxQueriesInput" type="number" min="1" max="20" value="8"
+                         data-tip-title="Max Search Queries" data-tip-what="Number of subtopic search queries generated per run." data-tip-effect="Higher values broaden topic coverage." />
+                </label>
+                <label class="field-sm">Pages / Query
+                  <input id="maxPagesInput" type="number" min="1" max="5" value="3"
+                         data-tip-title="Pages Per Query" data-tip-what="How many web pages to fetch and clean per search query." data-tip-effect="More pages increase raw evidence depth." />
+                </label>
+              </div>
+            </div>
+
+            <div class="adv-card">
+              <h4>Cognitive Memory Architecture</h4>
+              <label class="field-sm">Training Method<span class="help-dot">?</span>
+                <select id="methodSelect"
+                        data-tip-title="Training Method"
+                        data-tip-what="Choose how memories are structured, linked, and consolidated."
+                        data-tip-effect="M9 (compact error-driven facts) and M10 (internet-trained → offline facts) won our 500-Q benchmark for speed and recall lift.">
+                  <option value="M9_scaled_error_driven_facts" selected>M9: Scaled Error-Driven Facts (Recommended — Most Active)</option>
+                  <option value="M10_web_researched_mastery">M10: Internet-Trained → Offline Facts (Fastest, +6/-2 Lift)</option>
+                  <option value="M8_comprehensive_offline_mastery">M8: Comprehensive Offline Mastery</option>
+                  <option value="M4_error_driven">M4: Error-Driven Blind Spots (Highest Paired Lift)</option>
+                  <option value="M2_atomic_facts">M2: Atomic Fact &amp; Formula Cards</option>
+                  <option value="M7_curiosity_dream">M7: Curiosity / Dream Self-Study</option>
+                  <option value="M6_callosa_native_hybrid">M6: Callosa-Native Hybrid (Hook + DeepRef)</option>
+                  <option value="M5_graph_sleep">M5: Two-Tier Graph + Sleep</option>
+                  <option value="M3_trap_playbook">M3: Trap / Playbook (TRIGGER/FIX)</option>
+                  <option value="M1_raw_chunks">M1: Raw Chunks (Baseline)</option>
+                </select>
+              </label>
+              <div class="adv-row2">
+                <label class="field-sm">Target Memories
+                  <input id="targetMemInput" type="number" min="6" max="500" value="100"
+                         data-tip-title="Target Memory Count" data-tip-what="Approximate number of memories to synthesize into the brain." data-tip-effect="Paired methods create half this many Hook + DeepRef pairs." />
+                </label>
+                <label class="field-sm">Temperature
+                  <input id="tempInput" type="number" min="0" max="1" step="0.05" value="0.2"
+                         data-tip-title="Distillation Temperature" data-tip-what="Lower values produce tighter, more factual offline formulas." data-tip-effect="0.1–0.25 is recommended for technical domains." />
+                </label>
+              </div>
+              <label class="field-sm">Custom Brain ID (optional)
+                <input id="brainIdInput" class="mono" type="text" placeholder="auto-from-topic"
+                       data-tip-title="Brain Identifier" data-tip-what="Slug used for the folder under Brains/custom/<id>/ and .ctxpack filename." data-tip-effect="Leave blank to generate automatically from your topic." />
+              </label>
+              <label class="switch-row"
+                     data-tip-title="No Hollow Pointers (Preserve Operational Links)"
+                     data-tip-what="Rewrites hollow 'check the docs/chart/manual' stubs into self-contained facts while preserving real LAN IPs, ports, dashboards, APIs, and tool links."
+                     data-tip-effect="Keeps facts working offline without discarding operational endpoints you actually need.">
+                <span>Strict Anti-Pointer Rewriting</span>
+                <span class="ios-switch"><input type="checkbox" id="strictPtrSwitch" checked /><span class="ios-track"></span></span>
+              </label>
+              <label class="switch-row"
+                     data-tip-title="Hook → DeepRef [walk #ID] Links"
+                     data-tip-what="Links compact trigger Hooks to rich 200–350 word Deep Reference cards using supports edges."
+                     data-tip-effect="Lets Callosa pull complete offline tables and derivations mid-thought via [walk #ID].">
+                <span>Link Hook → DeepRef Graph</span>
+                <span class="ios-switch"><input type="checkbox" id="enableLinksSwitch" checked /><span class="ios-track"></span></span>
+              </label>
+              <label class="switch-row"
+                     data-tip-title="Locira Sleep Consolidation"
+                     data-tip-what="Runs Locira Sleep after ingestion to merge duplicates, prune noise, and add associative links."
+                     data-tip-effect="Off by default for fresh reference brains: our 500-Q benchmark found Sleep lowered initial trust (1.00 → 0.94–0.97) on brand-new textbook notes.">
+                <span>Run Locira Sleep Consolidation</span>
+                <span class="ios-switch"><input type="checkbox" id="enableSleepSwitch" /><span class="ios-track"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="cta-row">
+          <button type="button" class="btn btn-primary btn-lg" id="trainBtn"
+                  data-tip-title="Start Training Brain"
+                  data-tip-what="Launches an isolated training run that researches, distills offline knowledge, links the graph, audits pointer rate, and exports a .ctxpack."
+                  data-tip-effect="Live progress and newly learned memory cards stream directly below.">✦ Train Brain</button>
+          <button type="button" class="btn btn-danger hidden" id="stopBtn"
+                  data-tip-title="Cancel Active Run"
+                  data-tip-what="Stops the currently running training job cleanly."
+                  data-tip-effect="Partial logs remain viewable in Runs & Logs.">Stop</button>
+          <span class="cta-hint" id="trainHint">Saves neatly inside <code>Brains/custom/</code> &middot; Never modifies your live personal brains.</span>
+        </div>
+      </div>
+
+      <!-- Live Progress Card -->
+      <div class="card hidden" id="progressCard">
+        <div class="card-head">
+          <div>
+            <h3 id="progTitle">Training in progress…</h3>
+            <p class="card-sub" id="progLabel">Preparing isolated sandbox</p>
+          </div>
+          <span class="badge-pct" id="progPct"
+                data-tip-title="Overall Progress"
+                data-tip-what="Live completion percentage across the 6 training stages."
+                data-tip-effect="Streamed in real time via Server-Sent Events.">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progFill" style="width:0%"></div></div>
+        <div class="stepper" id="stageStepper">
+          <div class="step" data-stage="sandbox" data-tip-title="Stage 1: Sandbox" data-tip-what="Creates a clean isolated workspace (local folder or Docker + Pi container) and prepares study inputs." data-tip-effect="Never touches your live ~/.locira/ brains."><span>1</span>Sandbox</div>
+          <div class="step" data-stage="research" data-tip-title="Stage 2: Research" data-tip-what="Plans subtopic queries and gathers raw facts from local notes and optional training-time websearch." data-tip-effect="Web access is used only in this stage."><span>2</span>Research</div>
+          <div class="step" data-stage="distill" data-tip-title="Stage 3: Distill" data-tip-what="Uses your selected LLM to synthesize compact, standalone offline fact and playbook cards." data-tip-effect="Keeps cards crisp for fast <180ms ONNX reranking."><span>3</span>Distill</div>
+          <div class="step" data-stage="link_sleep" data-tip-title="Stage 4: Link &amp; Sleep" data-tip-what="Links Hook → DeepRef [walk #ID] graph edges and optionally runs Locira Sleep consolidation." data-tip-effect="Sleep is off by default on M9 to preserve fresh trust=1.0."><span>4</span>Link &amp; Sleep</div>
+          <div class="step" data-stage="audit" data-tip-title="Stage 5: Audit" data-tip-what="Checks memory count, word richness, hollow pointer rate, and operational-link safety." data-tip-effect="Rewrites hollow stubs automatically when strict mode is on."><span>5</span>Audit</div>
+          <div class="step" data-stage="export" data-tip-title="Stage 6: Export" data-tip-what="Packages the finished brain into a portable .ctxpack archive inside Brains/custom/." data-tip-effect="Ready to download or install into Locira with one click."><span>6</span>Export</div>
+        </div>
+        <div class="result-bar hidden" id="resultBar">
+          <div class="result-stats" id="resultStats"
+               data-tip-title="Export Audit Summary"
+               data-tip-what="Shows total memories, graph links, average word count, hollow pointer rate, and elapsed time."
+               data-tip-effect="Confirms quality before installing into live Locira."></div>
+          <div class="result-actions">
+            <a class="btn btn-sm" id="downloadPackBtn" href="#"
+               data-tip-title="Download Portable Brain"
+               data-tip-what="Downloads the exported .ctxpack archive to your computer."
+               data-tip-effect="Share or import on any other Locira machine.">↓ Download .ctxpack</a>
+            <button type="button" class="btn btn-accent btn-sm" id="installPackBtn"
+                    data-tip-title="Install into Live Locira"
+                    data-tip-what="Runs locira pack install on the newly exported .ctxpack bundle."
+                    data-tip-effect="Makes the brain immediately mountable inside Callosa Studio.">Install to Locira</button>
+          </div>
+        </div>
+        <div class="mem-stream" id="memStream"></div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: LIBRARY ============ -->
+    <section class="view" id="view-library">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Brains Library</h3>
+            <p class="card-sub">Every portable <code>.ctxpack</code> brain organized inside <code>Brains/</code>.</p>
+          </div>
+          <button type="button" class="btn btn-sm" id="refreshLibBtn"
+                  data-tip-title="Refresh Library"
+                  data-tip-what="Re-scans Brains/ for newly exported or updated .ctxpack archives."
+                  data-tip-effect="Updates item counts, pointer rates, and file sizes.">↻ Refresh</button>
+        </div>
+        <div id="libraryContainer" class="lib-grid"></div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: JOBS & LOGS ============ -->
+    <section class="view" id="view-jobs">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Recent Training Runs &amp; Live Console</h3>
+            <p class="card-sub">Real-time logs streamed from local or Docker + Pi Agent sandboxes.</p>
+          </div>
+        </div>
+        <div id="jobsList"></div>
+        <pre class="console-box mono" id="consoleBox"
+             data-tip-title="Live Sandbox Console"
+             data-tip-what="Streams stdout/stderr, research queries, distillation progress, and audit lines."
+             data-tip-effect="Useful for debugging custom endpoints, websearch hits, or Docker + Pi runs.">No active log stream yet.</pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Callosa Studio 3-part floating tooltip -->
+<div class="studio-tip" id="studioTip" role="tooltip" aria-hidden="true"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

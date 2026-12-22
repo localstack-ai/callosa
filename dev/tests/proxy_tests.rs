@@ -947,3 +947,292 @@ async fn proxy_blocks_model_mimicked_intuition_and_nested_walk_loop_and_dedups_b
 
     let _ = std::fs::remove_file(tmp_cfg);
 }
+
+#[tokio::test]
+async fn mistral_prefix_continuation_routes_content_think_executes_walk_and_strips_split_close_tag() {
+    let recorded = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let recorded_ref = recorded.clone();
+
+    let up_app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(body): Json<Value>| {
+            let rec = recorded_ref.clone();
+            async move {
+                rec.lock().unwrap().push(body.clone());
+                let msgs = body["messages"].as_array().cloned().unwrap_or_default();
+                let prefix_r = msgs
+                    .iter()
+                    .find(|m| m.get("prefix").and_then(Value::as_bool) == Some(true))
+                    .and_then(|m| m.get("reasoning_content"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let has_walk_mem = prefix_r.contains("(Recalling from memory");
+                let has_intuition = prefix_r.contains("linked note")
+                    || prefix_r.contains("linked fix")
+                    || prefix_r.contains("[walk #412]");
+
+                let sse = if has_walk_mem {
+                    // Seg 2: Radiance sends continued thinking in delta.content with split [/THINK]
+                    vec![
+                        json!({"id":"r2","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"Applying expand/contract [/"},"finish_reason":null}]}),
+                        json!({"id":"r2","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"THINK]Final answer: use two-phase migration."},"finish_reason":"stop"}]}),
+                    ]
+                } else if has_intuition {
+                    // Seg 1: Radiance sends continued thinking in delta.content (reason=0) with [walk #412]
+                    vec![
+                        json!({"id":"r1","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"Checking linked spec "},"finish_reason":null}]}),
+                        json!({"id":"r1","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"[walk #412] now."},"finish_reason":null}]}),
+                    ]
+                } else {
+                    // Seg 0: Normal structured reasoning_content triggers intuition #412
+                    vec![
+                        json!({"id":"r0","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"reasoning_content":"Planning migration of users table now. I will run ALTER TABLE users DROP COLUMN legacy_token directly."},"finish_reason":null}]}),
+                        json!({"id":"r0","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"Naive fallback"},"finish_reason":"stop"}]}),
+                    ]
+                };
+
+                let mut payload = String::new();
+                for ch in sse {
+                    payload.push_str(&format!("data: {ch}\n\n"));
+                }
+                payload.push_str("data: [DONE]\n\n");
+                (
+                    [(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("text/event-stream; charset=utf-8"),
+                    )],
+                    Body::from(payload),
+                )
+                    .into_response()
+            }
+        }),
+    );
+    let up_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up_port = up_listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let _ = axum::serve(up_listener, up_app).await;
+    });
+
+    let (locira_port, _) = spawn_mock_locira().await;
+    let tmp_cfg = std::env::temp_dir().join(format!(
+        "callosa_next_mistral_walk_{}.json",
+        uuid::Uuid::new_v4()
+    ));
+    let mut cfg = AppConfig::default();
+    cfg.server.host = "127.0.0.1".into();
+    cfg.server.port = 0;
+    cfg.cognitive.injection_style = "inner_voice".into();
+    cfg.cognitive.inner_voice_format = "conversational".into();
+    cfg.cognitive.inner_voice_prompt_mode = "universal_gated".into();
+    cfg.cognitive.echo_inner_voice_downstream = false;
+    cfg.cognitive.enable_conscious_verbs = true;
+    cfg.selection.default_model = Some("Mistral-5-Nano-Uncensored".into());
+    cfg.selection.mounted_brains = vec!["core".into()];
+
+    let state = AppState::new(cfg, tmp_cfg.clone(), None);
+    let srv = DiscoveredServer {
+        id: format!("127.0.0.1:{up_port}"),
+        label: "Mock Radiance".into(),
+        host: "127.0.0.1".into(),
+        port: up_port,
+        base_url: format!("http://127.0.0.1:{up_port}/v1"),
+        engine: "vLLM / Radiance".into(),
+        latency_ms: 1.0,
+        models: vec!["Mistral-5-Nano-Uncensored".into()],
+        model_metadata: BTreeMap::new(),
+        is_local: true,
+    };
+    let mut models_index = BTreeMap::new();
+    models_index.insert("Mistral-5-Nano-Uncensored".into(), srv.clone());
+    state
+        .set_discovery_snapshot(DiscoveryResult {
+            servers: vec![srv],
+            models_index,
+            locira: Some(DiscoveredLocira {
+                url: format!("http://127.0.0.1:{locira_port}"),
+                latency_ms: 1.0,
+                brain_count: 1,
+                total_items: 2,
+                default_brain: "core".into(),
+                is_local: true,
+            }),
+            locira_brains: vec![],
+            local_lan_ip: None,
+            scanned_hosts: 1,
+            scan_duration_ms: 1,
+        })
+        .await;
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_port = proxy_listener.local_addr().unwrap().port();
+    let router = build_router(state.clone());
+    tokio::spawn(async move {
+        let _ = axum::serve(proxy_listener, router).await;
+    });
+
+    let client = reqwest::Client::new();
+    let resp: Value = client
+        .post(format!("http://127.0.0.1:{proxy_port}/v1/chat/completions"))
+        .json(&json!({
+            "model": "Mistral-5-Nano-Uncensored",
+            "stream": false,
+            "messages": [{ "role": "user", "content": "Migrate users table dropping legacy_token" }]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    let content = resp["choices"][0]["message"]["content"].as_str().unwrap();
+    assert_eq!(content, "Final answer: use two-phase migration.");
+    assert!(!content.contains("[/THINK]"));
+
+    let reasoning = resp["choices"][0]["message"]["reasoning_content"]
+        .as_str()
+        .unwrap();
+    assert!(reasoning.contains("Checking linked spec"), "reasoning={reasoning}");
+    assert!(reasoning.contains("Applying expand/contract"), "reasoning={reasoning}");
+    assert!(!reasoning.contains("[/THINK]"), "reasoning leaked close tag: {reasoning}");
+
+    assert_eq!(recorded.lock().unwrap().len(), 3);
+
+    let status = state.status_payload().await;
+    let ints: Vec<_> = status.recent_activity.iter().filter(|e| e.kind == "intuition").collect();
+    assert_eq!(ints.len(), 1);
+    let verbs: Vec<_> = status.recent_activity.iter().filter(|e| e.kind == "verb").collect();
+    assert_eq!(verbs.len(), 1);
+    assert_eq!(verbs[0].meta["op"], "walk");
+    assert_eq!(verbs[0].meta["hits"], 2);
+
+    let _ = std::fs::remove_file(tmp_cfg);
+}
+
+#[tokio::test]
+async fn mistral_prefix_continuation_tool_call_strips_close_tag_without_leaking_content() {
+    let up_app = Router::new().route(
+        "/v1/chat/completions",
+        post(|Json(body): Json<Value>| async move {
+            let msgs = body["messages"].as_array().cloned().unwrap_or_default();
+            let has_prefix = msgs
+                .iter()
+                .any(|m| m.get("prefix").and_then(Value::as_bool) == Some(true));
+
+            let sse = if has_prefix {
+                vec![
+                    json!({"id":"t1","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"Reviewing the warning before calling tool [/"},"finish_reason":null}]}),
+                    json!({"id":"t1","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"THINK]"},"finish_reason":null}]}),
+                    json!({"id":"t1","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_99","type":"function","function":{"name":"run_sql","arguments":"{\"q\":\"SELECT 1\"}"}}]},"finish_reason":"tool_calls"}]}),
+                ]
+            } else {
+                vec![
+                    json!({"id":"t0","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"reasoning_content":"Planning migration of users table now. I will run ALTER TABLE users DROP COLUMN legacy_token directly."},"finish_reason":null}]}),
+                    json!({"id":"t0","object":"chat.completion.chunk","created":1,"model":"Mistral-5-Nano-Uncensored","choices":[{"index":0,"delta":{"content":"Fallback"},"finish_reason":"stop"}]}),
+                ]
+            };
+
+            let mut payload = String::new();
+            for ch in sse {
+                payload.push_str(&format!("data: {ch}\n\n"));
+            }
+            payload.push_str("data: [DONE]\n\n");
+            (
+                [(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("text/event-stream; charset=utf-8"),
+                )],
+                Body::from(payload),
+            )
+                .into_response()
+        }),
+    );
+    let up_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up_port = up_listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let _ = axum::serve(up_listener, up_app).await;
+    });
+
+    let (locira_port, _) = spawn_mock_locira().await;
+    let tmp_cfg = std::env::temp_dir().join(format!(
+        "callosa_next_mistral_tool_{}.json",
+        uuid::Uuid::new_v4()
+    ));
+    let mut cfg = AppConfig::default();
+    cfg.server.host = "127.0.0.1".into();
+    cfg.server.port = 0;
+    cfg.cognitive.injection_style = "inner_voice".into();
+    cfg.cognitive.inner_voice_format = "conversational".into();
+    cfg.cognitive.inner_voice_prompt_mode = "universal_gated".into();
+    cfg.cognitive.echo_inner_voice_downstream = false;
+    cfg.cognitive.enable_conscious_verbs = true;
+    cfg.selection.default_model = Some("Mistral-5-Nano-Uncensored".into());
+    cfg.selection.mounted_brains = vec!["core".into()];
+
+    let state = AppState::new(cfg, tmp_cfg.clone(), None);
+    let srv = DiscoveredServer {
+        id: format!("127.0.0.1:{up_port}"),
+        label: "Mock Radiance".into(),
+        host: "127.0.0.1".into(),
+        port: up_port,
+        base_url: format!("http://127.0.0.1:{up_port}/v1"),
+        engine: "vLLM / Radiance".into(),
+        latency_ms: 1.0,
+        models: vec!["Mistral-5-Nano-Uncensored".into()],
+        model_metadata: BTreeMap::new(),
+        is_local: true,
+    };
+    let mut models_index = BTreeMap::new();
+    models_index.insert("Mistral-5-Nano-Uncensored".into(), srv.clone());
+    state
+        .set_discovery_snapshot(DiscoveryResult {
+            servers: vec![srv],
+            models_index,
+            locira: Some(DiscoveredLocira {
+                url: format!("http://127.0.0.1:{locira_port}"),
+                latency_ms: 1.0,
+                brain_count: 1,
+                total_items: 2,
+                default_brain: "core".into(),
+                is_local: true,
+            }),
+            locira_brains: vec![],
+            local_lan_ip: None,
+            scanned_hosts: 1,
+            scan_duration_ms: 1,
+        })
+        .await;
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_port = proxy_listener.local_addr().unwrap().port();
+    let router = build_router(state);
+    tokio::spawn(async move {
+        let _ = axum::serve(proxy_listener, router).await;
+    });
+
+    let client = reqwest::Client::new();
+    let resp: Value = client
+        .post(format!("http://127.0.0.1:{proxy_port}/v1/chat/completions"))
+        .json(&json!({
+            "model": "Mistral-5-Nano-Uncensored",
+            "stream": false,
+            "messages": [{ "role": "user", "content": "Migrate users table dropping legacy_token" }]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    let msg = &resp["choices"][0]["message"];
+    assert_eq!(msg["content"].as_str().unwrap(), "");
+    assert_eq!(msg["tool_calls"][0]["function"]["name"], "run_sql");
+    assert_eq!(msg["tool_calls"][0]["id"], "call_99");
+    let reasoning = msg["reasoning_content"].as_str().unwrap();
+    assert!(reasoning.contains("Planning migration of users table now."), "reasoning={reasoning}");
+    assert!(reasoning.contains("Reviewing the warning before calling tool"), "reasoning={reasoning}");
+    assert!(!reasoning.contains("[/THINK]"), "reasoning leaked close tag: {reasoning}");
+
+    let _ = std::fs::remove_file(tmp_cfg);
+}

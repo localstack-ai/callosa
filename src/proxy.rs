@@ -76,6 +76,46 @@ fn hash_id_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"#(\d{1,10})\b").expect("valid hash id regex"))
 }
 
+fn think_close_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)\[/think\]|</think>|\[/thought\]|</thought>")
+            .expect("valid think close regex")
+    })
+}
+
+fn find_think_close_tag(s: &str) -> Option<(usize, usize, &'static str)> {
+    let m = think_close_regex().find(s)?;
+    let matched = match m.as_str().to_ascii_lowercase().as_str() {
+        "[/think]" => "[/THINK]",
+        "</think>" => "</think>",
+        "[/thought]" => "[/THOUGHT]",
+        "</thought>" => "</thought>",
+        _ => return None,
+    };
+    Some((m.start(), m.end(), matched))
+}
+
+fn partial_think_close_suffix_len(s: &str) -> usize {
+    const TAGS: [&str; 4] = ["[/think]", "</think>", "[/thought]", "</thought>"];
+    let bytes = s.as_bytes();
+    let max_check = bytes.len().min(9);
+    for len in (1..=max_check).rev() {
+        let suffix = &bytes[bytes.len() - len..];
+        if !suffix.is_ascii() {
+            continue;
+        }
+        let low: Vec<u8> = suffix.iter().map(|b| b.to_ascii_lowercase()).collect();
+        if TAGS
+            .iter()
+            .any(|tag| tag.len() > len && tag.as_bytes().starts_with(&low))
+        {
+            return len;
+        }
+    }
+    0
+}
+
 pub fn extract_latest_user_text(messages: &[Value]) -> String {
     for msg in messages.iter().rev() {
         if msg.get("role").and_then(Value::as_str) != Some("user") {
@@ -897,7 +937,26 @@ struct ScanOutcome {
     clause_index: usize,
     clause: String,
     cands: Vec<Candidate>,
+    routed_brains: Vec<String>,
     lat_ms: f64,
+}
+
+fn update_sticky_brains(sticky: &mut Vec<String>, cands: &[Candidate]) {
+    for c in cands {
+        if c.similarity < 0.30 {
+            continue;
+        }
+        let b = c.item.brain.trim();
+        if b.is_empty() || b.eq_ignore_ascii_case("core") {
+            continue;
+        }
+        if !sticky.iter().any(|x| x == b) {
+            sticky.push(b.to_string());
+            if sticky.len() > 2 {
+                sticky.remove(0);
+            }
+        }
+    }
 }
 
 struct ScanTask(tokio::task::JoinHandle<ScanOutcome>);
@@ -972,6 +1031,7 @@ async fn handle_scan_outcome(
         "decision": decision.reason,
         "ratio": top_ratio,
         "latency_ms": (out.lat_ms * 10.0).round() / 10.0,
+        "routed_brains": out.routed_brains,
     });
     if let (Some(td), Some(obj)) = (t_dec.as_ref(), scan_meta.as_object_mut()) {
         if let Some(tel) = td.to_telemetry().as_object() {
@@ -1047,7 +1107,16 @@ async fn handle_scan_outcome(
         );
         let inj = if cfg.cognitive.injection_style.eq_ignore_ascii_case("inner_voice") {
             let link = if cfg.cognitive.enable_conscious_verbs {
-                locira.top_linked_neighbor(w_item.id, mounted_brains).await
+                let mut link_brains: Vec<String> = Vec::with_capacity(mounted_brains.len() + 1);
+                if !w_item.brain.trim().is_empty() {
+                    link_brains.push(w_item.brain.clone());
+                }
+                for b in mounted_brains {
+                    if !link_brains.iter().any(|x| x == b) {
+                        link_brains.push(b.clone());
+                    }
+                }
+                locira.top_linked_neighbor(w_item.id, &link_brains).await
             } else {
                 None
             };
@@ -1117,6 +1186,82 @@ async fn handle_scan_outcome(
 }
 
 #[allow(clippy::too_many_arguments)]
+async fn execute_conscious_verb(
+    state: &AppState,
+    locira: &LociraClient,
+    cfg: &AppConfig,
+    mounted_brains: &[String],
+    wm: &mut WorkingMemory,
+    gate: &mut MetacognitiveGate,
+    request_id: &str,
+    effective_model: &str,
+    is_inner_voice: bool,
+    verb: &VerbCall,
+) -> String {
+    let mem_block = if verb.op == "scratchpad" {
+        let act = verb
+            .attrs
+            .get("action")
+            .map(String::as_str)
+            .unwrap_or("set");
+        let key = verb
+            .attrs
+            .get("key")
+            .map(String::as_str)
+            .unwrap_or("note");
+        let val = verb.attrs.get("value").map(String::as_str).unwrap_or("");
+        wm.apply_scratchpad(act, key, val);
+        state
+            .emit_activity(ActivityEvent::now(
+                "verb",
+                request_id,
+                effective_model,
+                format!("<brain op=\"scratchpad\" key=\"{key}\"/>"),
+                json!({ "op": "scratchpad", "key": key }),
+            ))
+            .await;
+        if is_inner_voice {
+            format_mem_inner_voice(
+                "scratchpad",
+                &[],
+                &format!("updated {key}"),
+                cfg.gate.mem_max_tokens,
+            )
+        } else {
+            format!("<mem op=\"scratchpad\">updated {key}</mem>")
+        }
+    } else {
+        let (items, note) = locira
+            .execute_verb(verb, mounted_brains)
+            .await
+            .unwrap_or_else(|e| (Vec::new(), e));
+        for it in &items {
+            wm.record_memory(it, "conscious", cfg.monitor.max_entity_anchors.max(4));
+            gate.mark_delivered(&it.brain, it.id, &it.title);
+        }
+        state
+            .emit_activity(ActivityEvent::now(
+                "verb",
+                request_id,
+                effective_model,
+                format!("{} -> {} hit(s)", verb.raw_tag, items.len()),
+                json!({ "op": verb.op, "hits": items.len() }),
+            ))
+            .await;
+        if is_inner_voice {
+            format_mem_inner_voice(&verb.op, &items, &note, cfg.gate.mem_max_tokens)
+        } else {
+            format_mem_block(&verb.op, &items, &note, cfg.gate.mem_max_tokens)
+        }
+    };
+    if is_inner_voice {
+        format!("\n\n{mem_block}")
+    } else {
+        format!("\n{mem_block}\n\n")
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn execute_cognitive_stream(
     state: &AppState,
     srv: &DiscoveredServer,
@@ -1158,12 +1303,14 @@ async fn execute_cognitive_stream(
     let mut downstream_reasoning_stripper = StreamXmlStripper::new();
     let mut downstream_content_stripper = StreamXmlStripper::new();
     let mut seen_verbs: HashSet<String> = HashSet::new();
+    let mut sticky_brains: Vec<String> = Vec::new();
 
     let locira = LociraClient::new(
         state.inner.http_client.clone(),
         locira_url.to_string(),
         cfg.cognitive.enable_locira_telemetry,
-    );
+    )
+    .with_brain_catalog(state.locira_brains().await);
 
     let is_inner_voice = cfg.cognitive.injection_style.eq_ignore_ascii_case("inner_voice");
     let emit_injected_downstream = if is_inner_voice {
@@ -1256,6 +1403,10 @@ async fn execute_cognitive_stream(
             let mut in_think_content = false;
             let mut pending_open_think_tag = false;
             let mut saw_output_phase = false;
+            let is_mistral_like = effective_model.to_ascii_lowercase().contains("mistral");
+            let mut assume_prefixed_think_content =
+                seg_idx > 0 && use_prefix && (used_inline_think || is_mistral_like);
+            let mut prefixed_think_buf = String::new();
             let mut remaining_echo_prefix = if seg_idx > 0 && use_prefix {
                 accumulated_reasoning.clone()
             } else {
@@ -1286,6 +1437,7 @@ async fn execute_cognitive_stream(
                         in_flight_scan = None;
                         if allow_interrupt && !saw_output_phase {
                             if let Some(Ok(out)) = scan_res {
+                                update_sticky_brains(&mut sticky_brains, &out.cands);
                                 let tok_offset = estimate_tokens(&accumulated_reasoning) as isize;
                                 if let Some(inj) = handle_scan_outcome(
                                     state,
@@ -1348,6 +1500,7 @@ async fn execute_cognitive_stream(
                                     }
                                     if let Some(task) = in_flight_scan.take() {
                                         if let Ok(out) = task.finish().await {
+                                            update_sticky_brains(&mut sticky_brains, &out.cands);
                                             let tok_offset = estimate_tokens(&accumulated_reasoning) as isize;
                                             if let Some(inj) = handle_scan_outcome(
                                                 state,
@@ -1412,7 +1565,66 @@ async fn execute_cognitive_stream(
                                 .unwrap_or(false);
                             let mut from_inline_think = false;
 
+                            if !reasoning_tok.is_empty() {
+                                assume_prefixed_think_content = false;
+                            }
+
                             if has_tool_calls {
+                                if assume_prefixed_think_content {
+                                    assume_prefixed_think_content = false;
+                                    if !prefixed_think_buf.is_empty() {
+                                        let raw_tail = std::mem::take(&mut prefixed_think_buf);
+                                        let (un_echoed, rem) = strip_echoed_prefix(
+                                            &raw_tail,
+                                            &remaining_echo_prefix,
+                                        );
+                                        remaining_echo_prefix = rem;
+                                        let mut clean_tail =
+                                            mimicry_reasoning_stripper.push(&un_echoed);
+                                        clean_tail.push_str(&mimicry_reasoning_stripper.flush());
+                                        if !clean_tail.is_empty() {
+                                            segment_reasoning.push_str(&clean_tail);
+                                            accumulated_reasoning.push_str(&clean_tail);
+                                            let emit_tail =
+                                                if cfg.cognitive.hide_injected_xml_downstream {
+                                                    let mut t = downstream_reasoning_stripper
+                                                        .push(&clean_tail);
+                                                    t.push_str(
+                                                        &downstream_reasoning_stripper.flush(),
+                                                    );
+                                                    t
+                                                } else {
+                                                    clean_tail
+                                                };
+                                            if !emit_tail.is_empty() {
+                                                let tail_delta = if used_inline_think {
+                                                    json!({ "content": emit_tail })
+                                                } else {
+                                                    json!({ "reasoning_content": emit_tail })
+                                                };
+                                                if !emit_downstream_chunk(
+                                                    tx,
+                                                    collector,
+                                                    json!({
+                                                        "id": format!("chatcmpl-{request_id}"),
+                                                        "object": "chat.completion.chunk",
+                                                        "created": now_unix_secs(),
+                                                        "model": effective_model,
+                                                        "choices": [{
+                                                            "index": 0,
+                                                            "delta": tail_delta,
+                                                            "finish_reason": Value::Null
+                                                        }]
+                                                    }),
+                                                )
+                                                .await
+                                                {
+                                                    return Ok(());
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 in_reasoning = false;
                                 saw_output_phase = true;
                             }
@@ -1420,6 +1632,7 @@ async fn execute_cognitive_stream(
                             if !content_tok.is_empty() {
                                 if reasoning_tok.is_empty() && in_reasoning && !saw_output_phase {
                                     if content_tok.contains("<think>") || content_tok.contains("[THINK]") || in_think_content {
+                                        assume_prefixed_think_content = false;
                                         in_think_content = true;
                                         used_inline_think = true;
                                         from_inline_think = true;
@@ -1466,6 +1679,188 @@ async fn execute_cognitive_stream(
                                         } else {
                                             reasoning_tok = content_tok.replace("<think>", "").replace("[THINK]", "");
                                         }
+                                    } else if assume_prefixed_think_content {
+                                        prefixed_think_buf.push_str(&content_tok);
+                                        let has_finish = chunk["choices"][0]
+                                            .get("finish_reason")
+                                            .map(|f| !f.is_null())
+                                            .unwrap_or(false);
+                                        if let Some((start, end, close_tag)) =
+                                            find_think_close_tag(&prefixed_think_buf)
+                                        {
+                                            let pre = prefixed_think_buf[..start].to_string();
+                                            let post = prefixed_think_buf[end..].to_string();
+                                            prefixed_think_buf.clear();
+                                            let (un_echoed, rem) = strip_echoed_prefix(
+                                                &pre,
+                                                &remaining_echo_prefix,
+                                            );
+                                            remaining_echo_prefix = rem;
+                                            let mut clean_pre =
+                                                mimicry_reasoning_stripper.push(&un_echoed);
+                                            clean_pre.push_str(&mimicry_reasoning_stripper.flush());
+                                            if !clean_pre.is_empty() {
+                                                segment_reasoning.push_str(&clean_pre);
+                                                accumulated_reasoning.push_str(&clean_pre);
+                                            }
+                                            if used_inline_think {
+                                                if let Some(d_mut) = chunk["choices"][0]
+                                                    .get_mut("delta")
+                                                    .and_then(Value::as_object_mut)
+                                                {
+                                                    d_mut.insert(
+                                                        "content".to_string(),
+                                                        Value::String(format!(
+                                                            "{clean_pre}{close_tag}{post}"
+                                                        )),
+                                                    );
+                                                }
+                                            } else {
+                                                if !clean_pre.is_empty() {
+                                                    let emit_pre = if cfg
+                                                        .cognitive
+                                                        .hide_injected_xml_downstream
+                                                    {
+                                                        let mut t = downstream_reasoning_stripper
+                                                            .push(&clean_pre);
+                                                        t.push_str(
+                                                            &downstream_reasoning_stripper.flush(),
+                                                        );
+                                                        t
+                                                    } else {
+                                                        clean_pre.clone()
+                                                    };
+                                                    if !emit_pre.is_empty() {
+                                                        if !emit_downstream_chunk(
+                                                            tx,
+                                                            collector,
+                                                            json!({
+                                                                "id": format!("chatcmpl-{request_id}"),
+                                                                "object": "chat.completion.chunk",
+                                                                "created": now_unix_secs(),
+                                                                "model": effective_model,
+                                                                "choices": [{
+                                                                    "index": 0,
+                                                                    "delta": { "reasoning_content": emit_pre },
+                                                                    "finish_reason": Value::Null
+                                                                }]
+                                                            }),
+                                                        )
+                                                        .await
+                                                        {
+                                                            return Ok(());
+                                                        }
+                                                    }
+                                                }
+                                                if let Some(d_mut) = chunk["choices"][0]
+                                                    .get_mut("delta")
+                                                    .and_then(Value::as_object_mut)
+                                                {
+                                                    if post.is_empty() {
+                                                        d_mut.remove("content");
+                                                    } else {
+                                                        d_mut.insert(
+                                                            "content".to_string(),
+                                                            Value::String(post),
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                            if allow_interrupt
+                                                && cfg.cognitive.enable_conscious_verbs
+                                                && conscious_calls < cfg.gate.max_conscious_calls
+                                                && verb_scan_pos <= segment_reasoning.len()
+                                            {
+                                                let unscanned = &segment_reasoning[verb_scan_pos..];
+                                                let detected = if is_inner_voice {
+                                                    find_latest_inline_verb(unscanned).map(
+                                                        |(_s, _e, raw)| {
+                                                            (
+                                                                segment_reasoning.len(),
+                                                                raw,
+                                                            )
+                                                        },
+                                                    )
+                                                } else {
+                                                    brain_tag_complete_regex().find(unscanned).map(
+                                                        |m| {
+                                                            (
+                                                                verb_scan_pos + m.end(),
+                                                                m.as_str().to_string(),
+                                                            )
+                                                        },
+                                                    )
+                                                };
+                                                if let Some((next_scan_pos, raw_verb)) = detected {
+                                                    verb_scan_pos = next_scan_pos;
+                                                    if let Some(verb) = parse_verb_tag(&raw_verb) {
+                                                        if seen_verbs.insert(verb_dedup_key(&verb))
+                                                        {
+                                                            drop(in_flight_scan.take());
+                                                            conscious_calls += 1;
+                                                            let inj = execute_conscious_verb(
+                                                                state,
+                                                                &locira,
+                                                                &cfg,
+                                                                mounted_brains,
+                                                                &mut wm,
+                                                                &mut gate,
+                                                                request_id,
+                                                                effective_model,
+                                                                is_inner_voice,
+                                                                &verb,
+                                                            )
+                                                            .await;
+                                                            pending_injection_text = Some(inj);
+                                                            abort_segment = true;
+                                                            break 'stream_loop;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            assume_prefixed_think_content = false;
+                                            in_think_content = false;
+                                            in_reasoning = false;
+                                            saw_output_phase = true;
+                                        } else {
+                                            let hold_len = if has_finish {
+                                                0
+                                            } else {
+                                                partial_think_close_suffix_len(&prefixed_think_buf)
+                                            };
+                                            let emit_len =
+                                                prefixed_think_buf.len().saturating_sub(hold_len);
+                                            if emit_len == 0 && !has_finish {
+                                                continue;
+                                            }
+                                            let emit_str: String =
+                                                prefixed_think_buf.drain(..emit_len).collect();
+                                            let clean_emit = emit_str
+                                                .replace("<think>", "")
+                                                .replace("[THINK]", "");
+                                            if has_finish {
+                                                assume_prefixed_think_content = false;
+                                            }
+                                            if clean_emit.is_empty() && !has_finish {
+                                                continue;
+                                            }
+                                            reasoning_tok = clean_emit;
+                                            if used_inline_think {
+                                                from_inline_think = true;
+                                            } else {
+                                                from_inline_think = false;
+                                                if let Some(d_mut) = chunk["choices"][0]
+                                                    .get_mut("delta")
+                                                    .and_then(Value::as_object_mut)
+                                                {
+                                                    d_mut.remove("content");
+                                                    d_mut.insert(
+                                                        "reasoning_content".to_string(),
+                                                        Value::String(reasoning_tok.clone()),
+                                                    );
+                                                }
+                                            }
+                                        }
                                     } else if let Some((pre, post)) = content_tok.split_once("[/THINK]") {
                                         used_inline_think = true;
                                         let mut clean_pre = mimicry_reasoning_stripper.push(pre);
@@ -1504,6 +1899,7 @@ async fn execute_cognitive_stream(
                                     }
                                     if let Some(task) = in_flight_scan.take() {
                                         if let Ok(out) = task.finish().await {
+                                            update_sticky_brains(&mut sticky_brains, &out.cands);
                                             let tok_offset = estimate_tokens(&accumulated_reasoning) as isize;
                                             if let Some(inj) = handle_scan_outcome(
                                                 state,
@@ -1648,97 +2044,36 @@ async fn execute_cognitive_stream(
                                 {
                                     let detected = if is_inner_voice {
                                         let unscanned = &segment_reasoning[verb_scan_pos..];
-                                        find_latest_inline_verb(unscanned).map(|(_s, e, raw)| (e, raw))
+                                        find_latest_inline_verb(unscanned)
+                                            .map(|(_s, _e, raw)| (segment_reasoning.len(), raw))
                                     } else {
                                         let unscanned = &segment_reasoning[verb_scan_pos..];
-                                        brain_tag_complete_regex().find(unscanned).map(|m| (m.end(), m.as_str().to_string()))
+                                        brain_tag_complete_regex()
+                                            .find(unscanned)
+                                            .map(|m| (verb_scan_pos + m.end(), m.as_str().to_string()))
                                     };
-                                    if let Some((end_off, raw_verb)) = detected {
-                                        verb_scan_pos += end_off;
+                                    if let Some((next_scan_pos, raw_verb)) = detected {
+                                        verb_scan_pos = next_scan_pos;
                                         if let Some(verb) = parse_verb_tag(&raw_verb) {
                                             if !seen_verbs.insert(verb_dedup_key(&verb)) {
                                                 continue;
                                             }
                                             drop(in_flight_scan.take());
                                             conscious_calls += 1;
-                                            let mem_block = if verb.op == "scratchpad" {
-                                                let act = verb
-                                                    .attrs
-                                                    .get("action")
-                                                    .map(String::as_str)
-                                                    .unwrap_or("set");
-                                                let key = verb
-                                                    .attrs
-                                                    .get("key")
-                                                    .map(String::as_str)
-                                                    .unwrap_or("note");
-                                                let val = verb
-                                                    .attrs
-                                                    .get("value")
-                                                    .map(String::as_str)
-                                                    .unwrap_or("");
-                                                wm.apply_scratchpad(act, key, val);
-                                                state
-                                                    .emit_activity(ActivityEvent::now(
-                                                        "verb",
-                                                        request_id,
-                                                        effective_model,
-                                                        format!("<brain op=\"scratchpad\" key=\"{key}\"/>"),
-                                                        json!({ "op": "scratchpad", "key": key }),
-                                                    ))
-                                                    .await;
-                                                if is_inner_voice {
-                                                    format_mem_inner_voice("scratchpad", &[], &format!("updated {key}"), cfg.gate.mem_max_tokens)
-                                                } else {
-                                                    format!("<mem op=\"scratchpad\">updated {key}</mem>")
-                                                }
-                                            } else {
-                                                let (items, note) = locira
-                                                    .execute_verb(&verb, mounted_brains)
-                                                    .await
-                                                    .unwrap_or_else(|e| (Vec::new(), e));
-                                                for it in &items {
-                                                    wm.record_memory(
-                                                        it,
-                                                        "conscious",
-                                                        cfg.monitor.max_entity_anchors.max(4),
-                                                    );
-                                                    gate.mark_delivered(&it.brain, it.id, &it.title);
-                                                }
-                                                state
-                                                    .emit_activity(ActivityEvent::now(
-                                                        "verb",
-                                                        request_id,
-                                                        effective_model,
-                                                        format!(
-                                                            "{} -> {} hit(s)",
-                                                            verb.raw_tag,
-                                                            items.len()
-                                                        ),
-                                                        json!({ "op": verb.op, "hits": items.len() }),
-                                                    ))
-                                                    .await;
-                                                if is_inner_voice {
-                                                    format_mem_inner_voice(
-                                                        &verb.op,
-                                                        &items,
-                                                        &note,
-                                                        cfg.gate.mem_max_tokens,
-                                                    )
-                                                } else {
-                                                    format_mem_block(
-                                                        &verb.op,
-                                                        &items,
-                                                        &note,
-                                                        cfg.gate.mem_max_tokens,
-                                                    )
-                                                }
-                                            };
-                                            pending_injection_text = Some(if is_inner_voice {
-                                                format!("\n\n{mem_block}")
-                                            } else {
-                                                format!("\n{mem_block}\n\n")
-                                            });
+                                            let inj = execute_conscious_verb(
+                                                state,
+                                                &locira,
+                                                &cfg,
+                                                mounted_brains,
+                                                &mut wm,
+                                                &mut gate,
+                                                request_id,
+                                                effective_model,
+                                                is_inner_voice,
+                                                &verb,
+                                            )
+                                            .await;
+                                            pending_injection_text = Some(inj);
                                             abort_segment = true;
                                             break 'stream_loop;
                                         }
@@ -1759,22 +2094,33 @@ async fn execute_cognitive_stream(
                                             clause_index += 1;
                                             scans_count += 1;
                                             let q_t = monitor.build_grounded_query(&clause, &wm);
+                                            let routing_ctx = format!("{anchor_seed} {clause}");
                                             let loc_clone = locira.clone();
                                             let brains_clone = mounted_brains.to_vec();
+                                            let sticky_clone = sticky_brains.clone();
                                             let top_k = cfg.cognitive.subconscious_top_k;
                                             let c_idx = clause_index;
                                             let clause_clone = clause.clone();
                                             in_flight_scan = Some(ScanTask(tokio::spawn(async move {
                                                 let scan_t0 = Instant::now();
-                                                let cands = loc_clone
-                                                    .recall(&q_t, &brains_clone, None, None, top_k)
+                                                let (cands, routed_brains) = loc_clone
+                                                    .recall_with_context(
+                                                        &q_t,
+                                                        &routing_ctx,
+                                                        &brains_clone,
+                                                        &sticky_clone,
+                                                        None,
+                                                        None,
+                                                        top_k,
+                                                    )
                                                     .await
-                                                    .unwrap_or_default();
+                                                    .unwrap_or_else(|_| (Vec::new(), Vec::new()));
                                                 let lat_ms = scan_t0.elapsed().as_secs_f64() * 1000.0;
                                                 ScanOutcome {
                                                     clause_index: c_idx,
                                                     clause: clause_clone,
                                                     cands,
+                                                    routed_brains,
                                                     lat_ms,
                                                 }
                                             })));
@@ -1829,6 +2175,48 @@ async fn execute_cognitive_stream(
             }
 
             if !abort_segment {
+                if assume_prefixed_think_content && !prefixed_think_buf.is_empty() {
+                    let raw_tail = std::mem::take(&mut prefixed_think_buf);
+                    let (un_echoed, rem) = strip_echoed_prefix(&raw_tail, &remaining_echo_prefix);
+                    remaining_echo_prefix = rem;
+                    let mut clean_tail = mimicry_reasoning_stripper.push(&un_echoed);
+                    clean_tail.push_str(&mimicry_reasoning_stripper.flush());
+                    if !clean_tail.is_empty() {
+                        segment_reasoning.push_str(&clean_tail);
+                        accumulated_reasoning.push_str(&clean_tail);
+                        let emit_tail = if cfg.cognitive.hide_injected_xml_downstream {
+                            let mut t = downstream_reasoning_stripper.push(&clean_tail);
+                            t.push_str(&downstream_reasoning_stripper.flush());
+                            t
+                        } else {
+                            clean_tail
+                        };
+                        if !emit_tail.is_empty() {
+                            let tail_delta = if used_inline_think {
+                                json!({ "content": emit_tail })
+                            } else {
+                                json!({ "reasoning_content": emit_tail })
+                            };
+                            let _ = emit_downstream_chunk(
+                                tx,
+                                collector,
+                                json!({
+                                    "id": format!("chatcmpl-{request_id}"),
+                                    "object": "chat.completion.chunk",
+                                    "created": now_unix_secs(),
+                                    "model": effective_model,
+                                    "choices": [{
+                                        "index": 0,
+                                        "delta": tail_delta,
+                                        "finish_reason": Value::Null
+                                    }]
+                                }),
+                            )
+                            .await;
+                        }
+                    }
+                }
+                let _ = (&mut remaining_echo_prefix, &mut segment_reasoning);
                 let m_tail_r = mimicry_reasoning_stripper.flush();
                 let m_tail_c = mimicry_content_stripper.flush();
                 let (tail_r, tail_c) = if cfg.cognitive.hide_injected_xml_downstream {

@@ -48,6 +48,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/settings", get(api_get_settings).put(api_put_settings))
         .route("/api/settings/reset", post(api_reset_settings))
         .route("/api/events", get(api_events))
+        .route("/api/trainer/status", get(api_trainer_status))
+        .route("/api/trainer/*rest", get(api_trainer_get).post(api_trainer_post))
+        .route("/trainer/report", get(api_trainer_report))
+        .route("/trainer/dialin", get(api_trainer_dialin))
         .route("/v1/models", get(handle_list_models))
         .route("/v1/chat/completions", post(handle_chat_completions))
         .route("/v1/completions", post(handle_passthrough_completions))
@@ -460,4 +464,187 @@ async fn api_events(
         Err(_) => None,
     });
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+}
+
+fn trainer_base_url() -> String {
+    std::env::var("CALLOSA_TRAINER_URL")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "http://127.0.0.1:8795".to_string())
+}
+
+async fn api_trainer_status(State(state): State<AppState>) -> Response {
+    let base = trainer_base_url();
+    let url = format!("{base}/api/status");
+    match state
+        .inner
+        .http_client
+        .get(&url)
+        .timeout(Duration::from_secs(3))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+            Ok(val) => Json(val).into_response(),
+            Err(e) => Json(json!({
+                "online": false,
+                "url": base,
+                "start_cmd": "./brain_trainer/run.sh",
+                "error": format!("Invalid JSON: {e}")
+            }))
+            .into_response(),
+        },
+        Ok(resp) => Json(json!({
+            "online": false,
+            "url": base,
+            "start_cmd": "./brain_trainer/run.sh",
+            "error": format!("Trainer returned HTTP {}", resp.status())
+        }))
+        .into_response(),
+        Err(_) => Json(json!({
+            "online": false,
+            "url": base,
+            "start_cmd": "./brain_trainer/run.sh"
+        }))
+        .into_response(),
+    }
+}
+
+async fn api_trainer_get(
+    State(state): State<AppState>,
+    axum::extract::Path(rest): axum::extract::Path<String>,
+    axum::extract::OriginalUri(orig): axum::extract::OriginalUri,
+) -> Response {
+    let base = trainer_base_url();
+    let query = orig.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let url = format!("{base}/api/{rest}{query}");
+    let is_sse = rest.ends_with("/events");
+    let mut req = state.inner.http_client.get(&url);
+    if !is_sse {
+        req = req.timeout(Duration::from_secs(15));
+    }
+    match req.send().await {
+        Ok(resp) => {
+            let status = StatusCode::from_u16(resp.status().as_u16())
+                .unwrap_or(StatusCode::BAD_GATEWAY);
+            let ct = resp
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .cloned()
+                .unwrap_or_else(|| HeaderValue::from_static("application/json"));
+            let disp = resp.headers().get(header::CONTENT_DISPOSITION).cloned();
+            if is_sse {
+                let stream = resp.bytes_stream();
+                let mut builder = Response::builder()
+                    .status(status)
+                    .header(header::CONTENT_TYPE, "text/event-stream")
+                    .header(header::CACHE_CONTROL, "no-cache");
+                if let Some(d) = disp {
+                    builder = builder.header(header::CONTENT_DISPOSITION, d);
+                }
+                return builder
+                    .body(axum::body::Body::from_stream(stream))
+                    .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+            }
+            let bytes = resp.bytes().await.unwrap_or_default();
+            let mut builder = Response::builder()
+                .status(status)
+                .header(header::CONTENT_TYPE, ct);
+            if let Some(d) = disp {
+                builder = builder.header(header::CONTENT_DISPOSITION, d);
+            }
+            builder
+                .body(axum::body::Body::from(bytes))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "online": false,
+                "url": base,
+                "start_cmd": "./brain_trainer/run.sh",
+                "error": format!("Brain Trainer offline: {e}")
+            })),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_trainer_post(
+    State(state): State<AppState>,
+    axum::extract::Path(rest): axum::extract::Path<String>,
+    body: axum::body::Bytes,
+) -> Response {
+    let base = trainer_base_url();
+    let url = format!("{base}/api/{rest}");
+    match state
+        .inner
+        .http_client
+        .post(&url)
+        .timeout(Duration::from_secs(60))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .send()
+        .await
+    {
+        Ok(resp) => {
+            let status = StatusCode::from_u16(resp.status().as_u16())
+                .unwrap_or(StatusCode::BAD_GATEWAY);
+            let bytes = resp.bytes().await.unwrap_or_default();
+            Response::builder()
+                .status(status)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(axum::body::Body::from(bytes))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "online": false,
+                "url": base,
+                "start_cmd": "./brain_trainer/run.sh",
+                "error": format!("Brain Trainer offline: {e}")
+            })),
+        )
+            .into_response(),
+    }
+}
+
+async fn proxy_trainer_html(state: &AppState, path: &str) -> Response {
+    let base = trainer_base_url();
+    let url = format!("{base}{path}");
+    match state
+        .inner
+        .http_client
+        .get(&url)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+    {
+        Ok(resp) => {
+            let status = StatusCode::from_u16(resp.status().as_u16())
+                .unwrap_or(StatusCode::BAD_GATEWAY);
+            let bytes = resp.bytes().await.unwrap_or_default();
+            Response::builder()
+                .status(status)
+                .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+                .body(axum::body::Body::from(bytes))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))],
+            format!("Brain Trainer backend ({base}) is offline. Start it with ./brain_trainer/run.sh ({e})"),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_trainer_report(State(state): State<AppState>) -> Response {
+    proxy_trainer_html(&state, "/report").await
+}
+
+async fn api_trainer_dialin(State(state): State<AppState>) -> Response {
+    proxy_trainer_html(&state, "/dialin").await
 }

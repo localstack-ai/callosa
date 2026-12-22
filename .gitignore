@@ -39,3 +39,21 @@ configs/proxy_state.json
 thalamus_training/seeds.jsonl.gz
 thalamus_training/downloads/
 release_assets/
+
+# Brain Trainer runtime, raw benchmark caches & local SQLite/binary brain outputs
+Brains/_runtime/
+Brains/_trainer_runs/
+Brains/_benchmark/datasets_raw/
+Brains/_benchmark/web_cache/
+Brains/_benchmark/corpora/
+Brains/_benchmark/baseline_screening*.jsonl
+Brains/_benchmark/contamination_fingerprints.json
+Brains/_results/full_500/
+Brains/_results/recall_dialin/
+Brains/_results/smoke_25/
+Brains/*/*/brain_db/
+Brains/*/*/checkpoint.jsonl
+Brains/*/*/memories.jsonl
+Brains/*/*/genesis.json
+Brains/*/*/*.ctxpack
+Brains/custom/

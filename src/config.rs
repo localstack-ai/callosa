@@ -120,7 +120,7 @@ impl Default for ThalamusConfig {
             tier1_tau_loop: 0.65,
             tier1_prefilter_ratio: 0.35,
             tier1_top_k: 3,
-            tier1_timeout_ms: 60,
+            tier1_timeout_ms: 250,
             loop_min_streak: 2,
             loop_min_clause: 5,
             tier2_gguf_path: String::new(),
@@ -515,15 +515,54 @@ impl AppConfig {
                 self.cognitive.inner_voice_format = "conversational".to_string();
                 self.cognitive.inner_voice_prompt_mode = "universal_gated".to_string();
                 self.cognitive.echo_inner_voice_downstream = false;
+                self.cognitive.subconscious_top_k = 6;
                 self.monitor.min_clause_tokens = 24;
                 self.monitor.max_window_tokens = 40;
+                self.gate.threshold_scale = 0.86;
                 self.gate.cooldown_tokens = 150;
                 self.gate.max_subconscious_interrupts = 6;
                 self.gate.whisper_max_tokens = 320;
                 self.gate.mem_max_tokens = 1200;
                 self.thalamus.mode = "cascade".to_string();
+                self.thalamus.tier1_prefilter_ratio = 0.35;
                 self.thalamus.tier1_tau_inject = 0.45;
+                self.thalamus.tier1_top_k = 3;
+                self.thalamus.tier1_timeout_ms = self.thalamus.tier1_timeout_ms.max(250);
                 self.thalamus.tier2_tau_inject = Some(0.35);
+                self.thalamus.loop_min_clause = 5;
+                self.thalamus.tier2_literal_fallback = true;
+                if self.thalamus.tier1_bundle_path.trim().is_empty() {
+                    if let Some(p) = Self::autodetect_thalamus_asset("tier1_nano_int8.zip") {
+                        self.thalamus.tier1_bundle_path = p.to_string_lossy().to_string();
+                    }
+                }
+                if self.thalamus.tier2_gguf_path.trim().is_empty()
+                    && self.thalamus.tier2_server_url.trim().is_empty()
+                {
+                    if let Some(p) = Self::autodetect_thalamus_asset("qwen3-0.6b-Q8_0.gguf") {
+                        self.thalamus.tier2_gguf_path = p.to_string_lossy().to_string();
+                    }
+                }
+            }
+            "focused_recall" => {
+                self.cognitive.injection_style = "inner_voice".to_string();
+                self.cognitive.inner_voice_format = "conversational".to_string();
+                self.cognitive.inner_voice_prompt_mode = "universal_gated".to_string();
+                self.cognitive.echo_inner_voice_downstream = false;
+                self.cognitive.subconscious_top_k = 8;
+                self.monitor.min_clause_tokens = 16;
+                self.monitor.max_window_tokens = 40;
+                self.gate.threshold_scale = 0.60;
+                self.gate.cooldown_tokens = 150;
+                self.gate.max_subconscious_interrupts = 6;
+                self.gate.whisper_max_tokens = 320;
+                self.gate.mem_max_tokens = 1200;
+                self.thalamus.mode = "cascade".to_string();
+                self.thalamus.tier1_prefilter_ratio = 0.15;
+                self.thalamus.tier1_tau_inject = 0.35;
+                self.thalamus.tier1_top_k = 5;
+                self.thalamus.tier1_timeout_ms = self.thalamus.tier1_timeout_ms.max(250);
+                self.thalamus.tier2_tau_inject = Some(0.30);
                 self.thalamus.loop_min_clause = 5;
                 self.thalamus.tier2_literal_fallback = true;
                 if self.thalamus.tier1_bundle_path.trim().is_empty() {

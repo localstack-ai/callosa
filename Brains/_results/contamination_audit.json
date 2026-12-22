@@ -1,0 +1,998 @@
+{
+  "total_leaks": 0,
+  "brains": [
+    {
+      "brain_id": "coding_m1_raw_chunks",
+      "subject": "coding",
+      "method": "M1_raw_chunks",
+      "items": 380,
+      "regions": {
+        "neocortex": 380
+      },
+      "edges": 329,
+      "total_words": 27114,
+      "avg_words": 71.4,
+      "avg_literals": 8.17,
+      "pointer_hits": 1,
+      "pointer_rate": 0.0026,
+      "ctxpack_kb": 14.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m2_atomic_facts",
+      "subject": "coding",
+      "method": "M2_atomic_facts",
+      "items": 255,
+      "regions": {
+        "neocortex": 68,
+        "pfc": 187
+      },
+      "edges": 6,
+      "total_words": 28432,
+      "avg_words": 111.5,
+      "avg_literals": 5.73,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 102.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m3_trap_playbook",
+      "subject": "coding",
+      "method": "M3_trap_playbook",
+      "items": 255,
+      "regions": {
+        "pfc": 113,
+        "basal_ganglia": 85,
+        "amygdala": 57
+      },
+      "edges": 115,
+      "total_words": 22573,
+      "avg_words": 88.5,
+      "avg_literals": 6.96,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 51.0,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m4_error_driven",
+      "subject": "coding",
+      "method": "M4_error_driven",
+      "items": 128,
+      "regions": {
+        "pfc": 94,
+        "basal_ganglia": 3,
+        "amygdala": 1,
+        "neocortex": 30
+      },
+      "edges": 6,
+      "total_words": 14942,
+      "avg_words": 116.7,
+      "avg_literals": 5.35,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 52.9,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m5_graph_sleep",
+      "subject": "coding",
+      "method": "M5_graph_sleep",
+      "items": 195,
+      "regions": {
+        "amygdala": 95,
+        "basal_ganglia": 7,
+        "pfc": 43,
+        "neocortex": 50
+      },
+      "edges": 810,
+      "total_words": 30831,
+      "avg_words": 158.1,
+      "avg_literals": 6.99,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 103.1,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m6_callosa_native_hybrid",
+      "subject": "coding",
+      "method": "M6_callosa_native_hybrid",
+      "items": 179,
+      "regions": {
+        "amygdala": 75,
+        "pfc": 66,
+        "neocortex": 29,
+        "basal_ganglia": 8,
+        "hippocampus": 1
+      },
+      "edges": 775,
+      "total_words": 34245,
+      "avg_words": 191.3,
+      "avg_literals": 8.39,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 87.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m7_curiosity_dream",
+      "subject": "coding",
+      "method": "M7_curiosity_dream",
+      "items": 84,
+      "regions": {
+        "pfc": 54,
+        "neocortex": 29,
+        "amygdala": 1
+      },
+      "edges": 69,
+      "total_words": 9256,
+      "avg_words": 110.2,
+      "avg_literals": 4.49,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 36.3,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m8_comprehensive_offline_mastery",
+      "subject": "coding",
+      "method": "M8_comprehensive_offline_mastery",
+      "items": 533,
+      "regions": {
+        "pfc": 328,
+        "amygdala": 204,
+        "basal_ganglia": 1
+      },
+      "edges": 816,
+      "total_words": 56339,
+      "avg_words": 105.7,
+      "avg_literals": 5.11,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 182.6,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m9_scaled_error_driven_facts",
+      "subject": "coding",
+      "method": "M9_scaled_error_driven_facts",
+      "items": 648,
+      "regions": {
+        "pfc": 532,
+        "neocortex": 116
+      },
+      "edges": 403,
+      "total_words": 55435,
+      "avg_words": 85.5,
+      "avg_literals": 3.83,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 227.9,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "coding_m10_web_researched_mastery",
+      "subject": "coding",
+      "method": "M10_web_researched_mastery",
+      "items": 626,
+      "regions": {
+        "pfc": 305,
+        "neocortex": 321
+      },
+      "edges": 492,
+      "total_words": 53202,
+      "avg_words": 85.0,
+      "avg_literals": 1.49,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 218.0,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m1_raw_chunks",
+      "subject": "math",
+      "method": "M1_raw_chunks",
+      "items": 379,
+      "regions": {
+        "neocortex": 379
+      },
+      "edges": 390,
+      "total_words": 49550,
+      "avg_words": 130.7,
+      "avg_literals": 10.74,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 1.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m2_atomic_facts",
+      "subject": "math",
+      "method": "M2_atomic_facts",
+      "items": 219,
+      "regions": {
+        "pfc": 175,
+        "neocortex": 44
+      },
+      "edges": 6,
+      "total_words": 18948,
+      "avg_words": 86.5,
+      "avg_literals": 7.97,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 69.9,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m3_trap_playbook",
+      "subject": "math",
+      "method": "M3_trap_playbook",
+      "items": 228,
+      "regions": {
+        "pfc": 134,
+        "basal_ganglia": 71,
+        "amygdala": 23
+      },
+      "edges": 136,
+      "total_words": 18300,
+      "avg_words": 80.3,
+      "avg_literals": 8.75,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 30.8,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m4_error_driven",
+      "subject": "math",
+      "method": "M4_error_driven",
+      "items": 214,
+      "regions": {
+        "pfc": 167,
+        "basal_ganglia": 15,
+        "amygdala": 1,
+        "neocortex": 31
+      },
+      "edges": 3,
+      "total_words": 20362,
+      "avg_words": 95.1,
+      "avg_literals": 7.96,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 74.3,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m5_graph_sleep",
+      "subject": "math",
+      "method": "M5_graph_sleep",
+      "items": 178,
+      "regions": {
+        "amygdala": 65,
+        "pfc": 54,
+        "neocortex": 57,
+        "basal_ganglia": 2
+      },
+      "edges": 431,
+      "total_words": 30654,
+      "avg_words": 172.2,
+      "avg_literals": 12.28,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 80.2,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m6_callosa_native_hybrid",
+      "subject": "math",
+      "method": "M6_callosa_native_hybrid",
+      "items": 197,
+      "regions": {
+        "amygdala": 76,
+        "pfc": 66,
+        "neocortex": 50,
+        "basal_ganglia": 4,
+        "hippocampus": 1
+      },
+      "edges": 370,
+      "total_words": 31580,
+      "avg_words": 160.3,
+      "avg_literals": 12.79,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 79.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m7_curiosity_dream",
+      "subject": "math",
+      "method": "M7_curiosity_dream",
+      "items": 75,
+      "regions": {
+        "pfc": 58,
+        "neocortex": 17
+      },
+      "edges": 68,
+      "total_words": 5820,
+      "avg_words": 77.6,
+      "avg_literals": 8.67,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 24.0,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m8_comprehensive_offline_mastery",
+      "subject": "math",
+      "method": "M8_comprehensive_offline_mastery",
+      "items": 532,
+      "regions": {
+        "pfc": 304,
+        "amygdala": 228
+      },
+      "edges": 779,
+      "total_words": 51342,
+      "avg_words": 96.5,
+      "avg_literals": 9.46,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 176.2,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m9_scaled_error_driven_facts",
+      "subject": "math",
+      "method": "M9_scaled_error_driven_facts",
+      "items": 657,
+      "regions": {
+        "pfc": 639,
+        "neocortex": 18
+      },
+      "edges": 545,
+      "total_words": 47112,
+      "avg_words": 71.7,
+      "avg_literals": 7.95,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 193.7,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "math_m10_web_researched_mastery",
+      "subject": "math",
+      "method": "M10_web_researched_mastery",
+      "items": 626,
+      "regions": {
+        "pfc": 468,
+        "neocortex": 158
+      },
+      "edges": 511,
+      "total_words": 49410,
+      "avg_words": 78.9,
+      "avg_literals": 4.81,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 204.3,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m1_raw_chunks",
+      "subject": "medicine",
+      "method": "M1_raw_chunks",
+      "items": 380,
+      "regions": {
+        "neocortex": 380
+      },
+      "edges": 379,
+      "total_words": 47961,
+      "avg_words": 126.2,
+      "avg_literals": 0.64,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 3.1,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m2_atomic_facts",
+      "subject": "medicine",
+      "method": "M2_atomic_facts",
+      "items": 231,
+      "regions": {
+        "pfc": 111,
+        "neocortex": 120
+      },
+      "edges": 3,
+      "total_words": 23262,
+      "avg_words": 100.7,
+      "avg_literals": 0.74,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 100.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m3_trap_playbook",
+      "subject": "medicine",
+      "method": "M3_trap_playbook",
+      "items": 237,
+      "regions": {
+        "pfc": 124,
+        "basal_ganglia": 62,
+        "amygdala": 51
+      },
+      "edges": 125,
+      "total_words": 24080,
+      "avg_words": 101.6,
+      "avg_literals": 0.9,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 49.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m4_error_driven",
+      "subject": "medicine",
+      "method": "M4_error_driven",
+      "items": 198,
+      "regions": {
+        "basal_ganglia": 1,
+        "pfc": 107,
+        "amygdala": 10,
+        "neocortex": 80
+      },
+      "edges": 3,
+      "total_words": 21835,
+      "avg_words": 110.3,
+      "avg_literals": 0.8,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 88.3,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m5_graph_sleep",
+      "subject": "medicine",
+      "method": "M5_graph_sleep",
+      "items": 159,
+      "regions": {
+        "amygdala": 69,
+        "pfc": 61,
+        "basal_ganglia": 2,
+        "neocortex": 26,
+        "hippocampus": 1
+      },
+      "edges": 204,
+      "total_words": 33648,
+      "avg_words": 211.6,
+      "avg_literals": 2.85,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 75.9,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m6_callosa_native_hybrid",
+      "subject": "medicine",
+      "method": "M6_callosa_native_hybrid",
+      "items": 223,
+      "regions": {
+        "neocortex": 54,
+        "amygdala": 89,
+        "pfc": 76,
+        "basal_ganglia": 1,
+        "hippocampus": 3
+      },
+      "edges": 285,
+      "total_words": 40542,
+      "avg_words": 181.8,
+      "avg_literals": 2.17,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 121.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m7_curiosity_dream",
+      "subject": "medicine",
+      "method": "M7_curiosity_dream",
+      "items": 80,
+      "regions": {
+        "neocortex": 46,
+        "pfc": 29,
+        "amygdala": 4,
+        "temporal": 1
+      },
+      "edges": 33,
+      "total_words": 7275,
+      "avg_words": 90.9,
+      "avg_literals": 0.65,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 36.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m8_offline_mastery",
+      "subject": "medicine",
+      "method": "M8_comprehensive_offline_mastery",
+      "items": 549,
+      "regions": {
+        "pfc": 328,
+        "basal_ganglia": 8,
+        "amygdala": 213
+      },
+      "edges": 817,
+      "total_words": 57016,
+      "avg_words": 103.9,
+      "avg_literals": 1.96,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 213.2,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m9_scaled_error_driven_facts",
+      "subject": "medicine",
+      "method": "M9_scaled_error_driven_facts",
+      "items": 694,
+      "regions": {
+        "pfc": 361,
+        "neocortex": 333
+      },
+      "edges": 152,
+      "total_words": 63056,
+      "avg_words": 90.9,
+      "avg_literals": 0.84,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 281.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "medicine_m10_web_researched_mastery",
+      "subject": "medicine",
+      "method": "M10_web_researched_mastery",
+      "items": 636,
+      "regions": {
+        "pfc": 260,
+        "neocortex": 376
+      },
+      "edges": 427,
+      "total_words": 53982,
+      "avg_words": 84.9,
+      "avg_literals": 0.99,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 231.3,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m1_raw_chunks",
+      "subject": "physics",
+      "method": "M1_raw_chunks",
+      "items": 380,
+      "regions": {
+        "neocortex": 380
+      },
+      "edges": 348,
+      "total_words": 42781,
+      "avg_words": 112.6,
+      "avg_literals": 0.27,
+      "pointer_hits": 10,
+      "pointer_rate": 0.0263,
+      "ctxpack_kb": 8.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m2_atomic_facts",
+      "subject": "physics",
+      "method": "M2_atomic_facts",
+      "items": 234,
+      "regions": {
+        "pfc": 116,
+        "neocortex": 118
+      },
+      "edges": 5,
+      "total_words": 26596,
+      "avg_words": 113.7,
+      "avg_literals": 3.03,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 97.8,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m3_trap_playbook",
+      "subject": "physics",
+      "method": "M3_trap_playbook",
+      "items": 240,
+      "regions": {
+        "pfc": 132,
+        "amygdala": 41,
+        "basal_ganglia": 67
+      },
+      "edges": 135,
+      "total_words": 22609,
+      "avg_words": 94.2,
+      "avg_literals": 3.2,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 39.9,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m4_error_driven",
+      "subject": "physics",
+      "method": "M4_error_driven",
+      "items": 164,
+      "regions": {
+        "pfc": 82,
+        "basal_ganglia": 1,
+        "neocortex": 81
+      },
+      "edges": 6,
+      "total_words": 18757,
+      "avg_words": 114.4,
+      "avg_literals": 2.27,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 69.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m5_graph_sleep",
+      "subject": "physics",
+      "method": "M5_graph_sleep",
+      "items": 190,
+      "regions": {
+        "amygdala": 86,
+        "neocortex": 30,
+        "pfc": 74
+      },
+      "edges": 293,
+      "total_words": 46351,
+      "avg_words": 244.0,
+      "avg_literals": 10.05,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 98.6,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m6_callosa_native_hybrid",
+      "subject": "physics",
+      "method": "M6_callosa_native_hybrid",
+      "items": 201,
+      "regions": {
+        "amygdala": 81,
+        "pfc": 58,
+        "neocortex": 58,
+        "hippocampus": 4
+      },
+      "edges": 347,
+      "total_words": 43230,
+      "avg_words": 215.1,
+      "avg_literals": 7.95,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 123.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m7_curiosity_dream",
+      "subject": "physics",
+      "method": "M7_curiosity_dream",
+      "items": 73,
+      "regions": {
+        "neocortex": 43,
+        "pfc": 27,
+        "amygdala": 2,
+        "temporal": 1
+      },
+      "edges": 33,
+      "total_words": 7670,
+      "avg_words": 105.1,
+      "avg_literals": 2.3,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 34.1,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m8_comprehensive_offline_mastery",
+      "subject": "physics",
+      "method": "M8_comprehensive_offline_mastery",
+      "items": 492,
+      "regions": {
+        "pfc": 293,
+        "amygdala": 198,
+        "basal_ganglia": 1
+      },
+      "edges": 723,
+      "total_words": 54386,
+      "avg_words": 110.5,
+      "avg_literals": 10.35,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 190.3,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m9_scaled_error_driven_facts",
+      "subject": "physics",
+      "method": "M9_scaled_error_driven_facts",
+      "items": 433,
+      "regions": {
+        "pfc": 275,
+        "neocortex": 158
+      },
+      "edges": 203,
+      "total_words": 41790,
+      "avg_words": 96.5,
+      "avg_literals": 6.59,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 168.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "physics_m10_web_researched_mastery",
+      "subject": "physics",
+      "method": "M10_web_researched_mastery",
+      "items": 618,
+      "regions": {
+        "pfc": 402,
+        "neocortex": 216
+      },
+      "edges": 490,
+      "total_words": 57081,
+      "avg_words": 92.4,
+      "avg_literals": 5.11,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 234.8,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m1_raw_chunks",
+      "subject": "ham_radio",
+      "method": "M1_raw_chunks",
+      "items": 379,
+      "regions": {
+        "neocortex": 379
+      },
+      "edges": 3,
+      "total_words": 31964,
+      "avg_words": 84.3,
+      "avg_literals": 1.13,
+      "pointer_hits": 3,
+      "pointer_rate": 0.0079,
+      "ctxpack_kb": 91.2,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m2_atomic_facts",
+      "subject": "ham_radio",
+      "method": "M2_atomic_facts",
+      "items": 195,
+      "regions": {
+        "neocortex": 86,
+        "pfc": 109
+      },
+      "edges": 3,
+      "total_words": 22225,
+      "avg_words": 114.0,
+      "avg_literals": 3.79,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 81.9,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m3_trap_playbook",
+      "subject": "ham_radio",
+      "method": "M3_trap_playbook",
+      "items": 212,
+      "regions": {
+        "pfc": 107,
+        "basal_ganglia": 68,
+        "amygdala": 37
+      },
+      "edges": 108,
+      "total_words": 20090,
+      "avg_words": 94.8,
+      "avg_literals": 3.9,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 38.3,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m4_error_driven",
+      "subject": "ham_radio",
+      "method": "M4_error_driven",
+      "items": 145,
+      "regions": {
+        "pfc": 86,
+        "amygdala": 7,
+        "basal_ganglia": 1,
+        "neocortex": 51
+      },
+      "edges": 2,
+      "total_words": 16224,
+      "avg_words": 111.9,
+      "avg_literals": 3.76,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 60.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m5_graph_sleep",
+      "subject": "ham_radio",
+      "method": "M5_graph_sleep",
+      "items": 119,
+      "regions": {
+        "amygdala": 48,
+        "pfc": 45,
+        "neocortex": 24,
+        "basal_ganglia": 1,
+        "hippocampus": 1
+      },
+      "edges": 381,
+      "total_words": 25648,
+      "avg_words": 215.5,
+      "avg_literals": 11.32,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 72.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m6_callosa_native_hybrid",
+      "subject": "ham_radio",
+      "method": "M6_callosa_native_hybrid",
+      "items": 139,
+      "regions": {
+        "amygdala": 63,
+        "pfc": 51,
+        "neocortex": 25
+      },
+      "edges": 378,
+      "total_words": 28606,
+      "avg_words": 205.8,
+      "avg_literals": 10.99,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 86.7,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m7_curiosity_dream",
+      "subject": "ham_radio",
+      "method": "M7_curiosity_dream",
+      "items": 68,
+      "regions": {
+        "neocortex": 28,
+        "pfc": 34,
+        "temporal": 1,
+        "occipital": 2,
+        "amygdala": 3
+      },
+      "edges": 63,
+      "total_words": 6474,
+      "avg_words": 95.2,
+      "avg_literals": 1.72,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 29.4,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m8_offline_mastery",
+      "subject": "ham_radio",
+      "method": "M8_comprehensive_offline_mastery",
+      "items": 466,
+      "regions": {
+        "pfc": 249,
+        "amygdala": 217
+      },
+      "edges": 702,
+      "total_words": 50428,
+      "avg_words": 108.2,
+      "avg_literals": 8.7,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 171.1,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m9_scaled_error_driven_facts",
+      "subject": "ham_radio",
+      "method": "M9_scaled_error_driven_facts",
+      "items": 475,
+      "regions": {
+        "pfc": 352,
+        "neocortex": 123
+      },
+      "edges": 380,
+      "total_words": 41572,
+      "avg_words": 87.5,
+      "avg_literals": 5.56,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 172.5,
+      "leak_count": 0,
+      "leaks": []
+    },
+    {
+      "brain_id": "ham_radio_m10_web_researched_mastery",
+      "subject": "ham_radio",
+      "method": "M10_web_researched_mastery",
+      "items": 600,
+      "regions": {
+        "pfc": 329,
+        "neocortex": 271
+      },
+      "edges": 571,
+      "total_words": 52271,
+      "avg_words": 87.1,
+      "avg_literals": 2.92,
+      "pointer_hits": 0,
+      "pointer_rate": 0.0,
+      "ctxpack_kb": 217.3,
+      "leak_count": 0,
+      "leaks": []
+    }
+  ]
+}

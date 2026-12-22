@@ -1,9 +1,11 @@
 use crate::cognitive::models::{Candidate, MemoryItem, VerbCall};
+use crate::discovery::LociraBrain;
+use futures::stream::{FuturesUnordered, StreamExt};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 fn lex_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -224,11 +226,380 @@ fn collect_target_brains(brains: &[String]) -> Vec<Option<String>> {
     out
 }
 
+const DOMAIN_FAMILIES: &[(&[&str], &[&str])] = &[
+    (
+        &["health", "medicine", "medical", "clinical", "wellness"],
+        &[
+            "wbc", "white blood", "blood", "neutrophil", "neutropenia", "leukopenia",
+            "immune", "immunomodulator", "herb", "herbal", "supplement", "vitamin",
+            "mineral", "dosage", "dose", "symptom", "diagnosis", "doctor",
+            "rheumatologist", "rheumatology", "medication", "prescription", "mychart",
+            "immunization", "vaccine", "inflammation", "sleep", "fatigue", "pain",
+            "gut", "microbiome", "tincture", "extract", "astragalus", "turmeric",
+            "curcumin", "piperine", "berberine", "valerian", "elderberry", "garlic",
+            "zinc", "folate", "b12", "kevzara", "sarilumab", "autoimmune", "arthritis",
+            "cholesterol", "glucose", "glycemic", "thyroid", "bioavailability",
+            "clinical", "rct", "trial", "patient", "remedy", "natural", "medicine",
+            "health",
+        ],
+    ),
+    (
+        &["food", "culinary", "chef", "dietitian", "recipe", "nutrition"],
+        &[
+            "steak", "ribeye", "chicken", "beef", "pork", "fish", "salmon", "egg",
+            "sear", "reverse-sear", "roast", "bake", "braise", "boil", "simmer", "fry",
+            "grill", "smoke", "sous vide", "carryover", "pull temp", "brine",
+            "pre-salt", "salting", "marinade", "sauce", "salsa", "salt", "sodium",
+            "seasoning", "spice", "ferment", "sourdough", "dough", "yeast", "flour",
+            "butter", "emulsion", "protein", "calorie", "meal", "prep", "kitchen",
+            "skillet", "oven", "recipe", "cook", "cooking", "food", "nutrition", "diet",
+            "flavor", "meat", "pasta", "broth", "stock",
+        ],
+    ),
+    (
+        &["coding", "code", "debug", "software", "programming"],
+        &[
+            "python", "rust", "cargo", "javascript", "typescript", "node", "golang",
+            "cpp", "java", "bash", "shell", "linux", "docker", "git", "github", "sql",
+            "sqlite", "postgres", "redis", "http", "https", "api", "rest", "graphql",
+            "json", "yaml", "toml", "regex", "async", "asyncio", "await", "tokio",
+            "event loop", "mutex", "thread", "reactor", "deadlock", "compiler",
+            "borrow", "lifetime", "pytest", "unittest", "exception", "traceback",
+            "segfault", "function", "struct", "module", "package", "import", "server",
+            "proxy", "endpoint", "jwt", "oauth", "token", "auth", "database", "schema",
+            "migration", "script", "cli", "bug", "debug", "refactor", "onnx", "vllm",
+            "gguf", "cuda", "rocm",
+        ],
+    ),
+    (
+        &["frontend", "ui", "css", "tailwind", "html", "design", "accessibility"],
+        &[
+            "html", "css", "tailwind", "react", "vue", "svelte", "nextjs", "dom",
+            "flexbox", "grid", "layout", "responsive", "viewport", "modal", "button",
+            "navbar", "sidebar", "dark mode", "theme", "typography", "font",
+            "animation", "svg", "canvas", "aria", "wcag", "accessibility", "ux", "ui",
+            "component", "browser", "safari", "chrome", "webkit", "padding", "margin",
+        ],
+    ),
+    (
+        &["cad", "cadquery", "opencascade", "occt", "step", "stl"],
+        &[
+            "cad", "cadquery", "opencascade", "occt", "brep", "step", "stl", "iges",
+            "extrude", "fillet", "chamfer", "loft", "sweep", "revolve", "boolean",
+            "shell", "workplane", "sketch", "wire", "solid", "assembly", "mesh",
+            "mold", "cavity", "cavityx", "gate", "runner", "sprue", "draft angle",
+            "parting line", "undercut",
+        ],
+    ),
+    (
+        &["machining", "cnc", "g-code", "gcode", "carbide", "toolmak"],
+        &[
+            "cnc", "fanuc", "gcode", "g-code", "mill", "lathe", "spindle", "rpm",
+            "feed", "feedrate", "sfm", "chipload", "endmill", "insert", "carbide",
+            "hss", "coolant", "fixture", "vise", "workholding", "offset", "g43", "g49",
+            "g53", "g54", "g28", "g90", "g91", "m06", "m03", "m05", "tool change",
+            "retract", "work-hardening", "chatter", "deflection", "aluminum", "6061",
+            "stainless", "304", "steel", "titanium", "tap", "bore", "ream", "drill",
+        ],
+    ),
+    (
+        &["3dprint", "3d print", "additive", "dfm", "fdm", "sla", "sls"],
+        &[
+            "3d print", "printer", "fdm", "sla", "sls", "pla", "petg", "abs", "asa",
+            "tpu", "nylon", "resin", "nozzle", "extruder", "layer height", "infill",
+            "overhang", "support", "bed adhesion", "warping", "stringing",
+            "retraction", "marlin", "klipper", "slicer", "prusa", "bambu",
+            "injection mold", "wall thickness", "snap fit", "clearance", "dfm",
+            "shrinkage",
+        ],
+    ),
+    (
+        &["electronic", "arduino", "esp32", "kicad", "embedded", "pcb"],
+        &[
+            "arduino", "esp32", "stm32", "rp2040", "raspberry pi", "gpio", "i2c",
+            "spi", "uart", "pwm", "adc", "dac", "mosfet", "bjt", "transistor",
+            "resistor", "capacitor", "inductor", "diode", "led", "regulator", "buck",
+            "boost", "ldo", "voltage", "current", "ohm", "watt", "pcb", "kicad",
+            "schematic", "ground plane", "decoupling", "solder", "oscilloscope",
+            "multimeter", "sensor", "servo", "stepper", "lipo", "bms", "pull-up",
+            "firmware",
+        ],
+    ),
+    (
+        &["chemistry", "stoichiometry", "molecular", "synthesis", "chemical"],
+        &[
+            "molecule", "molar", "molarity", "mole", "stoichiometry", "reaction",
+            "reagent", "solvent", "acid", "base", "ph", "pka", "buffer", "titration",
+            "oxidation", "reduction", "redox", "catalyst", "precipitate",
+            "distillation", "chromatography", "smiles", "inchi", "iupac", "enthalpy",
+            "entropy", "gibbs", "equilibrium", "kinetics", "polymer", "organic",
+            "inorganic", "msds", "sds", "fume hood", "exothermic", "bleach", "ammonia",
+            "peroxide", "ethanol", "acetone",
+        ],
+    ),
+    (
+        &["ham", "rf", "antenna", "amateur radio", "nec-2", "fcc"],
+        &[
+            "ham", "amateur radio", "rf", "antenna", "dipole", "yagi", "vertical",
+            "swr", "vswr", "impedance", "balun", "unun", "coax", "rg58", "rg213",
+            "lmr400", "feedline", "smith chart", "matching network", "nec2", "nec-2",
+            "mhz", "ghz", "khz", "vhf", "uhf", "hf", "20m", "40m", "2m", "70cm",
+            "dbi", "dbd", "dbm", "transceiver", "repeater", "cw", "ssb", "ft8", "fcc",
+            "part 97", "callsign", "ionosphere", "ferrite",
+        ],
+    ),
+    (
+        &["finance", "financial", "budget", "tax", "invest", "accounting"],
+        &[
+            "finance", "budget", "tax", "ira", "401k", "roth", "stock", "etf", "bond",
+            "dividend", "portfolio", "mortgage", "loan", "apr", "interest rate",
+            "inflation", "credit", "bank", "expense", "income", "salary", "invoice",
+            "accounting", "capital gains", "deduction", "retirement", "cash flow",
+            "investment", "roi",
+        ],
+    ),
+    (
+        &["quantum", "spacetime", "cosmology", "holographic", "physics"],
+        &[
+            "quantum", "entanglement", "spacetime", "holographic", "ads/cft", "cft",
+            "black hole", "hawking", "bekenstein", "ryu-takayanagi", "tensor network",
+            "mera", "qubit", "hilbert", "hamiltonian", "lagrangian", "metric",
+            "geodesic", "einstein", "relativity", "gravity", "cosmology",
+            "decoherence", "wavefunction", "schrodinger", "dirac", "feynman", "gauge",
+            "renormalization", "qft",
+        ],
+    ),
+    (
+        &["stochastic", "calculus", "sde", "ito", "stratonovich"],
+        &[
+            "stochastic", "ito", "itô", "stratonovich", "sde", "brownian", "wiener",
+            "martingale", "fokker-planck", "kolmogorov", "euler-maruyama", "milstein",
+            "langevin", "ornstein-uhlenbeck", "girsanov", "feynman-kac",
+            "quadratic variation", "markov", "singular limit", "colored noise",
+            "white noise", "sigma-algebra", "filtration",
+        ],
+    ),
+];
+
+fn tokenize_routing_text(text: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for seg in text.split(|c: char| !c.is_alphanumeric() && c != '_') {
+        let low = seg.to_ascii_lowercase();
+        if !low.is_empty() {
+            out.insert(low);
+        }
+    }
+    for seg in text.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-') {
+        if seg.contains('-') {
+            let low = seg.to_ascii_lowercase();
+            if !low.is_empty() {
+                out.insert(low);
+            }
+        }
+    }
+    out
+}
+
+fn is_core_brain_id(id: &str, meta: Option<&LociraBrain>) -> bool {
+    id.eq_ignore_ascii_case("core") || meta.map(|m| m.is_default).unwrap_or(false)
+}
+
+pub fn select_brains_for_recall(
+    routing_text: &str,
+    named_brains: &[String],
+    catalog: &[LociraBrain],
+    sticky_brains: &[String],
+    max_brains: usize,
+) -> Vec<String> {
+    let max_k = max_brains.max(1);
+    if named_brains.len() <= max_k {
+        return named_brains.to_vec();
+    }
+
+    let meta_map: HashMap<&str, &LociraBrain> = catalog
+        .iter()
+        .map(|b| (b.id.as_str(), b))
+        .collect();
+
+    let mut selected: Vec<String> = Vec::with_capacity(max_k);
+    let mut seen: HashSet<String> = HashSet::new();
+
+    // Always include core / default brain so personal history & project notes are searchable.
+    for b in named_brains {
+        let meta = meta_map.get(b.as_str()).copied();
+        if is_core_brain_id(b, meta) && selected.len() < max_k && seen.insert(b.clone()) {
+            selected.push(b.clone());
+        }
+    }
+
+    // Retain up to 2 sticky brains from earlier strong hits in this turn.
+    let mut sticky_added = 0usize;
+    for sb in sticky_brains {
+        if selected.len() >= max_k || sticky_added >= 2 {
+            break;
+        }
+        if named_brains.iter().any(|b| b == sb) && seen.insert(sb.clone()) {
+            selected.push(sb.clone());
+            sticky_added += 1;
+        }
+    }
+
+    let low = routing_text.to_ascii_lowercase();
+    let tokens = tokenize_routing_text(routing_text);
+
+    let mut scored: Vec<(f64, bool, usize, String)> = Vec::new();
+    for (idx, b_id) in named_brains.iter().enumerate() {
+        if seen.contains(b_id) {
+            continue;
+        }
+        let meta = meta_map.get(b_id.as_str()).copied();
+        let id_low = b_id.to_ascii_lowercase();
+        let name_low = meta.map(|m| m.name.to_ascii_lowercase()).unwrap_or_default();
+        let domain_low = meta.map(|m| m.domain.to_ascii_lowercase()).unwrap_or_default();
+        let desc_low = meta
+            .map(|m| m.description.to_ascii_lowercase())
+            .unwrap_or_default();
+        let item_count = meta.map(|m| m.item_count).unwrap_or(0);
+
+        let mut score = 0.0_f64;
+
+        // Full brain ID or multi-word name substring match.
+        if id_low.len() >= 3 && low.contains(&id_low) {
+            score += 6.0;
+        }
+        if name_low.contains(' ') && name_low.len() >= 4 && low.contains(&name_low) {
+            score += 6.0;
+        }
+
+        // Direct metadata token overlap (id/name/domain = +4.0, description = +2.0).
+        let primary_meta = format!("{id_low} {name_low} {domain_low}");
+        let mut primary_hits = HashSet::new();
+        for tok in tokenize_routing_text(&primary_meta) {
+            if tok.len() >= 3 && !is_lexical_stopword(&tok) && tokens.contains(&tok) && primary_hits.insert(tok) {
+                score += 4.0;
+            }
+        }
+        let mut desc_hits = HashSet::new();
+        for tok in tokenize_routing_text(&desc_low) {
+            if tok.len() >= 3
+                && !is_lexical_stopword(&tok)
+                && !primary_hits.contains(&tok)
+                && tokens.contains(&tok)
+                && desc_hits.insert(tok)
+            {
+                score += 2.0;
+            }
+        }
+
+        // Domain family expansion table (exact token match for single words; substring for phrases).
+        let meta_blob = format!("{id_low} {name_low} {domain_low} {desc_low}");
+        for (triggers, terms) in DOMAIN_FAMILIES {
+            if !triggers.iter().any(|tr| meta_blob.contains(tr)) {
+                continue;
+            }
+            for term in *terms {
+                let is_phrase = term.contains(' ') || term.contains('-') || term.contains('/');
+                let matched = if is_phrase {
+                    low.contains(term)
+                } else {
+                    tokens.contains(*term)
+                };
+                if matched {
+                    score += if is_phrase { 3.5 } else { 2.5 };
+                }
+            }
+        }
+
+        scored.push((score, item_count > 0, idx, b_id.clone()));
+    }
+
+    scored.sort_by(|a, b| {
+        let a_pos = a.0 > 0.0;
+        let b_pos = b.0 > 0.0;
+        b_pos
+            .cmp(&a_pos)
+            .then_with(|| b.0.total_cmp(&a.0))
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+
+    let has_positive_match = scored.first().map(|x| x.0 > 0.0).unwrap_or(false);
+    if has_positive_match {
+        for (score, _, _, b_id) in scored {
+            if score <= 0.0 || selected.len() >= max_k {
+                break;
+            }
+            if seen.insert(b_id.clone()) {
+                selected.push(b_id);
+            }
+        }
+        return selected;
+    }
+
+    // Zero domain keyword matches: check personal-history cues first.
+    let personal_cues = [
+        "what did i",
+        "did i do",
+        "worked on",
+        "my recent",
+        "yesterday",
+        "last week",
+        "remember",
+        "my project",
+        "about me",
+        "my notes",
+    ];
+    if personal_cues.iter().any(|cue| low.contains(cue)) {
+        let mut private_added = 0usize;
+        let personal_cap = max_k.min(3);
+        for b_id in named_brains {
+            if selected.len() >= personal_cap || private_added >= 2 {
+                break;
+            }
+            if seen.contains(b_id) {
+                continue;
+            }
+            let meta = meta_map.get(b_id.as_str()).copied();
+            let is_small_personal = meta
+                .map(|m| {
+                    m.description.to_ascii_lowercase().contains("private")
+                        || (m.item_count > 0 && m.item_count <= 200)
+                })
+                .unwrap_or(false);
+            if is_small_personal && seen.insert(b_id.clone()) {
+                selected.push(b_id.clone());
+                private_added += 1;
+            }
+        }
+        return selected;
+    }
+
+    // Generic fallback with zero domain signal: pad up to max_k with non-empty mounted brains.
+    for b_id in named_brains {
+        if selected.len() >= max_k {
+            break;
+        }
+        if seen.contains(b_id) {
+            continue;
+        }
+        let non_empty = meta_map
+            .get(b_id.as_str())
+            .map(|m| m.item_count > 0)
+            .unwrap_or(true);
+        if non_empty && seen.insert(b_id.clone()) {
+            selected.push(b_id.clone());
+        }
+    }
+
+    selected
+}
+
 #[derive(Clone)]
 pub struct LociraClient {
     client: reqwest::Client,
     server_url: String,
     enable_telemetry: bool,
+    brain_catalog: Arc<Vec<LociraBrain>>,
 }
 
 impl LociraClient {
@@ -237,7 +608,13 @@ impl LociraClient {
             client,
             server_url: server_url.trim_end_matches('/').to_string(),
             enable_telemetry,
+            brain_catalog: Arc::new(Vec::new()),
         }
+    }
+
+    pub fn with_brain_catalog(mut self, catalog: Vec<LociraBrain>) -> Self {
+        self.brain_catalog = Arc::new(catalog);
+        self
     }
 
     pub async fn recall(
@@ -248,6 +625,22 @@ impl LociraClient {
         as_of: Option<&str>,
         top_k: usize,
     ) -> Result<Vec<Candidate>, String> {
+        self.recall_with_context(query, query, brains, &[], regions, as_of, top_k)
+            .await
+            .map(|(cands, _)| cands)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn recall_with_context(
+        &self,
+        query: &str,
+        routing_context: &str,
+        brains: &[String],
+        sticky_brains: &[String],
+        regions: Option<&[String]>,
+        as_of: Option<&str>,
+        top_k: usize,
+    ) -> Result<(Vec<Candidate>, Vec<String>), String> {
         let mut payload = json!({
             "query": query,
             "top_k": top_k,
@@ -290,26 +683,50 @@ impl LociraClient {
                 "recall_start",
                 json!({"recall_id": recall_id, "query": query.chars().take(80).collect::<String>(), "hits": cands.len()}),
             );
-            return Ok(cands);
+            return Ok((cands, layers));
         }
 
-        let mut futs = Vec::new();
-        for b_id in &named_brains {
+        let routed_brains = select_brains_for_recall(
+            routing_context,
+            &named_brains,
+            &self.brain_catalog,
+            sticky_brains,
+            4,
+        );
+
+        let mut futs = FuturesUnordered::new();
+        for b_id in &routed_brains {
             futs.push(self.recall_single(query, &payload, regions, Some(b_id.as_str()), None));
         }
         if !core_layers.is_empty() {
             futs.push(self.recall_single(query, &payload, regions, None, Some(&core_layers)));
         }
 
-        let results = futures::future::join_all(futs).await;
+        let soft_deadline = Instant::now() + Duration::from_millis(850);
         let mut merged: Vec<Candidate> = Vec::new();
         let mut seen: HashSet<(String, i64)> = HashSet::new();
         let mut last_err: Option<String> = None;
         let mut any_ok = false;
         let mut brief_id = "callosa".to_string();
 
-        for res in results {
-            match res {
+        loop {
+            let remaining = soft_deadline.saturating_duration_since(Instant::now());
+            if any_ok && remaining.is_zero() {
+                break;
+            }
+            let next_res = if any_ok {
+                match tokio::time::timeout(remaining, futs.next()).await {
+                    Ok(Some(res)) => res,
+                    Ok(None) => break,
+                    Err(_) => break,
+                }
+            } else {
+                match futs.next().await {
+                    Some(res) => res,
+                    None => break,
+                }
+            };
+            match next_res {
                 Ok((cands, bid)) => {
                     any_ok = true;
                     if !bid.is_empty() {
@@ -326,6 +743,8 @@ impl LociraClient {
             }
         }
 
+        drop(futs);
+
         if !any_ok {
             return Err(last_err.unwrap_or_else(|| "Locira recall failed".to_string()));
         }
@@ -334,9 +753,9 @@ impl LociraClient {
         merged.truncate(top_k);
         self.fire_telemetry(
             "recall_start",
-            json!({"recall_id": brief_id, "query": query.chars().take(80).collect::<String>(), "hits": merged.len()}),
+            json!({"recall_id": brief_id, "query": query.chars().take(80).collect::<String>(), "hits": merged.len(), "routed_brains": routed_brains}),
         );
-        Ok(merged)
+        Ok((merged, routed_brains))
     }
 
     async fn recall_single(
@@ -350,7 +769,7 @@ impl LociraClient {
         let mut req = self
             .client
             .post(format!("{}/v1/recall", self.server_url))
-            .timeout(Duration::from_millis(1800))
+            .timeout(Duration::from_millis(1100))
             .json(payload);
 
         if let Some(bid) = brain_id {

@@ -12,6 +12,7 @@
 - **CPU-only filter (0 GPU VRAM):** Uses a tiny `~18 ms` CPU filter (`174 MB` ONNX) plus an optional `610 MB` CPU sentence distiller — never touches GPU VRAM.
 - **Breaks overthinking loops:** Spots when a model is spinning without progress and nudges it to wrap up.
 - **Drop-in OpenAI proxy:** Point any agent or app at `http://127.0.0.1:8790/v1` — zero agent code changes.
+- **Offline Brain Trainer:** Build self-contained Locira `.ctxpack` domain brains directly inside Callosa Studio (or standalone on `:8795`) with Simple and Advanced modes.
 
 ## Screenshots
 
@@ -60,7 +61,7 @@ Point any OpenAI-compatible client at `http://127.0.0.1:8790/v1` (API key: `call
 
 - **Live Demo:** [Watch on YouTube](https://youtu.be/dW-OKYWSHBI)
 - **Memory Backend:** [Locira](https://github.com/localstack-ai/locira)
-- **Releases & Docs:** [v2.1.0 Downloads](https://github.com/localstack-ai/callosa/releases/tag/v2.1.0) · [BENCHMARK.md](./BENCHMARK.md) · [Training Pipeline](./thalamus_training/README.md)
+- **Releases & Docs:** [v2.1.0 Downloads](https://github.com/localstack-ai/callosa/releases/tag/v2.1.0) · [Brain Trainer & Studio Guide](./BRAIN_TRAINER.md) · [BENCHMARK.md](./BENCHMARK.md) · [Training Pipeline](./thalamus_training/README.md)
 
 ## License
 
