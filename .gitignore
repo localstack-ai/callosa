@@ -3,7 +3,6 @@
 /target-*
 *.log
 .DS_Store
-dev/tmp/
 
 # Internal specs & local working docs
 SPEC.md
@@ -56,4 +55,6 @@ Brains/*/*/checkpoint.jsonl
 Brains/*/*/memories.jsonl
 Brains/*/*/genesis.json
 Brains/*/*/*.ctxpack
+Brains/*/*/*_ckpt.jsonl
+Brains/*/_train_misses*.jsonl
 Brains/custom/

@@ -4,7 +4,6 @@ version = "2.1.0"
 edition = "2021"
 description = "Clean-room, zero-CLI, auto-discovering Locira companion OpenAI proxy and studio with CPU-only Neural Thalamus"
 license = "PolyForm-Noncommercial-1.0.0"
-autotests = false
 
 [lib]
 name = "callosa"
@@ -13,30 +12,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "callosa"
 path = "src/main.rs"
-
-[[test]]
-name = "cognitive_tests"
-path = "dev/tests/cognitive_tests.rs"
-
-[[test]]
-name = "discovery_tests"
-path = "dev/tests/discovery_tests.rs"
-
-[[test]]
-name = "proxy_tests"
-path = "dev/tests/proxy_tests.rs"
-
-[[test]]
-name = "adversarial_tests"
-path = "dev/tests/adversarial_tests.rs"
-
-[[test]]
-name = "thalamus_tests"
-path = "dev/tests/thalamus_tests.rs"
-
-[[test]]
-name = "minds_eye_tests"
-path = "dev/tests/minds_eye_tests.rs"
 
 [dependencies]
 axum = { version = "0.7", features = ["json"] }
