@@ -13,6 +13,7 @@ use crate::cognitive::verbs::{
 use crate::config::AppConfig;
 use crate::discovery::DiscoveredServer;
 use crate::locira::{parse_http_memory, LociraClient};
+use crate::minds_eye::{is_minds_eye_verb, MindsEyeClient, MindsEyeThoughtOutcome};
 use crate::state::{ActivityEvent, AppState};
 use axum::body::{Body, Bytes};
 use axum::extract::State;
@@ -938,7 +939,19 @@ struct ScanOutcome {
     clause: String,
     cands: Vec<Candidate>,
     routed_brains: Vec<String>,
+    minds_eye: Option<MindsEyeThoughtOutcome>,
     lat_ms: f64,
+}
+
+fn clean_minds_eye_goal(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.to_ascii_lowercase().starts_with("[kanban]") {
+        return String::new();
+    }
+    let cut = trimmed
+        .find("<memory-context>")
+        .unwrap_or(trimmed.len());
+    trimmed[..cut].trim().chars().take(220).collect()
 }
 
 fn update_sticky_brains(sticky: &mut Vec<String>, cands: &[Candidate]) {
@@ -982,6 +995,8 @@ async fn handle_scan_outcome(
     gate: &mut MetacognitiveGate,
     thalamus_turn: &mut ThalamusTurnState,
     wm: &mut WorkingMemory,
+    minds_eye_seen: &mut HashSet<(String, bool)>,
+    minds_eye_injections: &mut usize,
     task_goal: &str,
     request_id: &str,
     effective_model: &str,
@@ -990,6 +1005,54 @@ async fn handle_scan_outcome(
     out: ScanOutcome,
     intuitions_count: &mut usize,
 ) -> Option<String> {
+    let mut minds_eye_inj: Option<String> = None;
+    let mut minds_eye_fault = false;
+    if let Some(me) = out.minds_eye.as_ref() {
+        let key = (me.scenario.clone(), me.fault_detected);
+        let under_cap = *minds_eye_injections < cfg.minds_eye.max_injections_per_turn;
+        let should_fire = me.fire
+            && under_cap
+            && !minds_eye_seen.contains(&key)
+            && (me.fault_detected || cfg.minds_eye.inject_on_verified);
+        if should_fire {
+            minds_eye_seen.insert(key);
+            *minds_eye_injections += 1;
+            *intuitions_count += 1;
+            minds_eye_fault = me.fault_detected;
+            let inj = if cfg.cognitive.injection_style.eq_ignore_ascii_case("inner_voice") {
+                format!("\n\n{}", me.inner_voice)
+            } else {
+                format!("\n{}\n\n", me.intuition_block)
+            };
+            gate.last_interrupt_token =
+                estimate_tokens(&format!("{accumulated_reasoning}{inj}")) as isize;
+            state
+                .emit_activity(ActivityEvent::now(
+                    "minds_eye",
+                    request_id,
+                    effective_model,
+                    format!(
+                        "Mind's Eye [{}] {} (fault={}, kind={}, {:.1}ms)",
+                        me.domain, me.scenario, me.fault_detected, me.active_kind, me.lat_ms
+                    ),
+                    json!({
+                        "domain": me.domain,
+                        "scenario": me.scenario,
+                        "fault_detected": me.fault_detected,
+                        "fault_codes": me.fault_codes,
+                        "active_kind": me.active_kind,
+                        "rho": me.rho,
+                        "latency_ms": (me.lat_ms * 10.0).round() / 10.0,
+                    }),
+                ))
+                .await;
+            minds_eye_inj = Some(inj);
+            if minds_eye_fault {
+                return minds_eye_inj;
+            }
+        }
+    }
+
     let scored_cands: Vec<Candidate> = if !cfg.thalamus.mode.eq_ignore_ascii_case("off") {
         out.cands
             .iter()
@@ -1180,15 +1243,20 @@ async fn handle_scan_outcome(
                 }),
             ))
             .await;
+        if let Some(me_inj) = minds_eye_inj {
+            return Some(format!("{me_inj}{inj}"));
+        }
         return Some(inj);
     }
-    None
+    let _ = minds_eye_fault;
+    minds_eye_inj
 }
 
 #[allow(clippy::too_many_arguments)]
 async fn execute_conscious_verb(
     state: &AppState,
     locira: &LociraClient,
+    minds_eye: Option<&MindsEyeClient>,
     cfg: &AppConfig,
     mounted_brains: &[String],
     wm: &mut WorkingMemory,
@@ -1198,7 +1266,30 @@ async fn execute_conscious_verb(
     is_inner_voice: bool,
     verb: &VerbCall,
 ) -> String {
-    let mem_block = if verb.op == "scratchpad" {
+    let mem_block = if is_minds_eye_verb(&verb.op) {
+        if let Some(me) = minds_eye {
+            let text = match me.execute_verb(&verb.raw_tag).await {
+                Some(res) => res.inner_voice,
+                None => format!("Mind's Eye sidecar unavailable for {}.", verb.op),
+            };
+            state
+                .emit_activity(ActivityEvent::now(
+                    "verb",
+                    request_id,
+                    effective_model,
+                    format!("{} -> minds_eye", verb.raw_tag),
+                    json!({ "op": verb.op, "source": "minds_eye" }),
+                ))
+                .await;
+            if is_inner_voice {
+                text
+            } else {
+                format!("<mem op=\"{}\">{text}</mem>", verb.op)
+            }
+        } else {
+            format!("<mem op=\"{}\">Mind's Eye is disabled.</mem>", verb.op)
+        }
+    } else if verb.op == "scratchpad" {
         let act = verb
             .attrs
             .get("action")
@@ -1311,6 +1402,32 @@ async fn execute_cognitive_stream(
         cfg.cognitive.enable_locira_telemetry,
     )
     .with_brain_catalog(state.locira_brains().await);
+
+    let minds_eye_client = if cfg.minds_eye.enabled {
+        let me_url = if cfg.minds_eye.url.trim().is_empty() {
+            locira_url.to_string()
+        } else {
+            cfg.minds_eye.url.clone()
+        };
+        Some(MindsEyeClient::new(
+            state.inner.http_client.clone(),
+            me_url,
+            cfg.minds_eye.timeout_ms,
+        ))
+    } else {
+        None
+    };
+    let mut minds_eye_seen: HashSet<(String, bool)> = HashSet::new();
+    let mut minds_eye_injections = 0usize;
+    let minds_eye_goal = clean_minds_eye_goal(&prompt_text);
+    if let Some(me_init) = minds_eye_client.clone() {
+        if !minds_eye_goal.is_empty() {
+            let init_prompt = minds_eye_goal.clone();
+            tokio::spawn(async move {
+                let _ = me_init.post_thought(&init_prompt, &init_prompt, 0).await;
+            });
+        }
+    }
 
     let is_inner_voice = cfg.cognitive.injection_style.eq_ignore_ascii_case("inner_voice");
     let emit_injected_downstream = if is_inner_voice {
@@ -1447,6 +1564,8 @@ async fn execute_cognitive_stream(
                                     &mut gate,
                                     &mut thalamus_turn,
                                     &mut wm,
+                                    &mut minds_eye_seen,
+                                    &mut minds_eye_injections,
                                     &prompt_text,
                                     request_id,
                                     effective_model,
@@ -1510,6 +1629,8 @@ async fn execute_cognitive_stream(
                                                 &mut gate,
                                                 &mut thalamus_turn,
                                                 &mut wm,
+                                                &mut minds_eye_seen,
+                                                &mut minds_eye_injections,
                                                 &prompt_text,
                                                 request_id,
                                                 effective_model,
@@ -1801,6 +1922,7 @@ async fn execute_cognitive_stream(
                                                             let inj = execute_conscious_verb(
                                                                 state,
                                                                 &locira,
+                                                                minds_eye_client.as_ref(),
                                                                 &cfg,
                                                                 mounted_brains,
                                                                 &mut wm,
@@ -1909,6 +2031,8 @@ async fn execute_cognitive_stream(
                                                 &mut gate,
                                                 &mut thalamus_turn,
                                                 &mut wm,
+                                                &mut minds_eye_seen,
+                                                &mut minds_eye_injections,
                                                 &prompt_text,
                                                 request_id,
                                                 effective_model,
@@ -2063,6 +2187,7 @@ async fn execute_cognitive_stream(
                                             let inj = execute_conscious_verb(
                                                 state,
                                                 &locira,
+                                                minds_eye_client.as_ref(),
                                                 &cfg,
                                                 mounted_brains,
                                                 &mut wm,
@@ -2101,26 +2226,34 @@ async fn execute_cognitive_stream(
                                             let top_k = cfg.cognitive.subconscious_top_k;
                                             let c_idx = clause_index;
                                             let clause_clone = clause.clone();
+                                            let me_clone = minds_eye_client.clone();
+                                            let goal_clone = minds_eye_goal.clone();
                                             in_flight_scan = Some(ScanTask(tokio::spawn(async move {
                                                 let scan_t0 = Instant::now();
-                                                let (cands, routed_brains) = loc_clone
-                                                    .recall_with_context(
-                                                        &q_t,
-                                                        &routing_ctx,
-                                                        &brains_clone,
-                                                        &sticky_clone,
-                                                        None,
-                                                        None,
-                                                        top_k,
-                                                    )
-                                                    .await
-                                                    .unwrap_or_else(|_| (Vec::new(), Vec::new()));
+                                                let loc_fut = loc_clone.recall_with_context(
+                                                    &q_t,
+                                                    &routing_ctx,
+                                                    &brains_clone,
+                                                    &sticky_clone,
+                                                    None,
+                                                    None,
+                                                    top_k,
+                                                );
+                                                let me_fut = async {
+                                                    match me_clone {
+                                                        Some(me) => me.post_thought(&clause_clone, &goal_clone, c_idx).await,
+                                                        None => None,
+                                                    }
+                                                };
+                                                let (loc_res, minds_eye) = tokio::join!(loc_fut, me_fut);
+                                                let (cands, routed_brains) = loc_res.unwrap_or_else(|_| (Vec::new(), Vec::new()));
                                                 let lat_ms = scan_t0.elapsed().as_secs_f64() * 1000.0;
                                                 ScanOutcome {
                                                     clause_index: c_idx,
                                                     clause: clause_clone,
                                                     cands,
                                                     routed_brains,
+                                                    minds_eye,
                                                     lat_ms,
                                                 }
                                             })));

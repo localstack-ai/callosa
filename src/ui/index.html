@@ -29,6 +29,7 @@
             <span id="lociraStatusText">Locira: checking…</span>
           </div>
           <a class="btn btn-ghost btn-xs hidden" id="lociraUiLink" href="#" target="_blank" rel="noopener" data-tip-title="Open Locira 3D Brain UI" data-tip-what="Opens the running Locira web dashboard in a new browser tab." data-tip-effect="Lets you inspect stored memories, graph edges, and live telemetry pulses emitted by Callosa.">3D UI ↗</a>
+          <a class="btn btn-ghost btn-xs hidden" id="mindsEyeUiLink" href="#" target="_blank" rel="noopener" data-tip-title="Open Mind's Eye Studio" data-tip-what="Opens Locira v3 Mind's Eye physics &amp; 2,768-component engineering workbench in a new tab." data-tip-effect="Watch live 3D assemblies, bond-graph simulations, and fault checks triggered mid-thought by Callosa.">Mind's Eye ↗</a>
         </div>
       </div>
 
@@ -228,6 +229,8 @@
               <label class="check-item" data-tip-title="Hide Injected XML Downstream" data-tip-what="Strips internal <intuition> and <mem> XML tags before forwarding streamed/final text to the calling agent." data-tip-effect="Keep checked so agents see clean output; uncheck when debugging exact memory blocks injected into reasoning."><input type="checkbox" id="setHideXml" /> Hide Injected XML Downstream <span class="help-dot">?</span></label>
               <label class="check-item" data-tip-title="Upstream Prompt Caching" data-tip-what="Sends cache_prompt: true on upstream requests so llama-server/vLLM reuse KV-cache across mid-thought resumes." data-tip-effect="Significantly speeds up continuations on local servers; automatically disabled if an upstream rejects it in 'auto' mode."><input type="checkbox" id="setCachePrompt" /> Prompt Caching (cache_prompt) <span class="help-dot">?</span></label>
               <label class="check-item" data-tip-title="Locira 3D Telemetry Pulses" data-tip-what="Sends fire-and-forget recall/intuition events to Locira's /v1/telemetry/event endpoint." data-tip-effect="Lights up Locira's 3D Brain UI in real time; uncheck to eliminate background telemetry HTTP calls."><input type="checkbox" id="setTelemetry" /> Locira 3D Telemetry Pulses <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="Mind's Eye Physics Simulator" data-tip-what="Queries Locira v3 Mind's Eye (/v3/session/thought) concurrently with memory recall on physical reasoning clauses." data-tip-effect="Catches physical faults (bind-up, boiling clamps, shorted rails, low ICP) and updates the live 3D workbench."><input type="checkbox" id="setMindsEyeEnabled" /> Mind's Eye Physics Simulator <span class="help-dot">?</span></label>
+              <label class="check-item" data-tip-title="Inject Mind's Eye Verified Checks" data-tip-what="Allows verified non-fault physics checks from Mind's Eye to be injected as brief inner-voice confirmations." data-tip-effect="Uncheck to inject only when Mind's Eye detects a physical fault."><input type="checkbox" id="setMindsEyeInjectVerified" /> Inject Mind's Eye Verified Checks <span class="help-dot">?</span></label>
             </div>
 
             <div class="form-grid" style="margin-top:14px;">
@@ -242,6 +245,14 @@
               <div class="field" data-tip-title="Subconscious Recall Top-K" data-tip-what="Maximum number of candidate memories fetched from Locira per thought clause scan (1–24)." data-tip-effect="Higher Top-K lets the gate compare more candidates per clause, slightly increasing recall payload size.">
                 <label for="setTopK">Subconscious Recall Top-K <span class="help-dot">?</span></label>
                 <input id="setTopK" type="number" min="1" max="24" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Mind's Eye Server URL" data-tip-what="Base URL for Locira v3 Mind's Eye (embedded inside unified Locira on port 8777)." data-tip-effect="Callosa posts clauses to /v3/session/thought and routes physics verbs to /v3/verb on this URL.">
+                <label for="setMindsEyeUrl">Mind's Eye URL <span class="help-dot">?</span></label>
+                <input id="setMindsEyeUrl" type="text" placeholder="http://127.0.0.1:8777" class="input mono" />
+              </div>
+              <div class="field" data-tip-title="Max Mind's Eye Injections / Turn" data-tip-what="Caps how many Mind's Eye inner-voice injections can fire per completion turn (0–6)." data-tip-effect="Prevents over-interrupting long physical explanations while still catching faults early.">
+                <label for="setMindsEyeMaxInj">Max Mind's Eye Injections <span class="help-dot">?</span></label>
+                <input id="setMindsEyeMaxInj" type="number" min="0" max="6" class="input mono" />
               </div>
             </div>
           </article>

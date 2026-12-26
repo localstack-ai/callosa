@@ -213,6 +213,28 @@ pub struct SelectionConfig {
     pub mounted_brains: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MindsEyeConfig {
+    pub enabled: bool,
+    pub url: String,
+    pub timeout_ms: u64,
+    pub inject_on_verified: bool,
+    pub max_injections_per_turn: usize,
+}
+
+impl Default for MindsEyeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            url: "http://127.0.0.1:8777".to_string(),
+            timeout_ms: 350,
+            inject_on_verified: true,
+            max_injections_per_turn: 2,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct AppConfig {
@@ -222,6 +244,7 @@ pub struct AppConfig {
     pub monitor: MonitorConfig,
     pub gate: GateConfig,
     pub thalamus: ThalamusConfig,
+    pub minds_eye: MindsEyeConfig,
     pub selection: SelectionConfig,
 }
 
@@ -432,6 +455,12 @@ impl AppConfig {
             .map(|v| v.clamp(0.01, 0.99));
         self.thalamus.tier2_threads = self.thalamus.tier2_threads.clamp(1, 32);
         self.thalamus.tier2_timeout_ms = self.thalamus.tier2_timeout_ms.clamp(50, 10000);
+        self.minds_eye.url = self.minds_eye.url.trim().trim_end_matches('/').to_string();
+        if self.minds_eye.url.is_empty() {
+            self.minds_eye.url = "http://127.0.0.1:8777".to_string();
+        }
+        self.minds_eye.timeout_ms = self.minds_eye.timeout_ms.clamp(50, 3000);
+        self.minds_eye.max_injections_per_turn = self.minds_eye.max_injections_per_turn.clamp(0, 6);
         self.monitor.min_clause_tokens = self.monitor.min_clause_tokens.clamp(4, 120);
         self.monitor.max_window_tokens = self
             .monitor

@@ -20,7 +20,7 @@ fn bracket_verb_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r#"(?i)\[\s*(?P<op>walk|lineage)\s+#?(?P<id>\d+)(?:\s+(?P<rest>[^\]]*?))?\s*\]|\[\s*(?P<qop>recall|tensions|bridge)\s+(?:"(?P<dq>[^"\n]{1,200})"|'(?P<sq>[^'\n]{1,200})')\s*\]"#,
+            r#"(?i)\[\s*(?P<op>walk|lineage)\s+#?(?P<id>\d+)(?:\s+(?P<rest>[^\]]*?))?\s*\]|\[\s*(?P<qop>recall|tensions|bridge|deduce|compile|check_model|dream)\s+(?:"(?P<dq>[^"\n]{1,200})"|'(?P<sq>[^'\n]{1,200})')\s*\]"#,
         )
         .expect("valid bracket verb regex")
     })
@@ -88,7 +88,16 @@ pub fn find_latest_inline_verb(text: &str) -> Option<(usize, usize, String)> {
 pub fn is_valid_op(op: &str) -> bool {
     matches!(
         op,
-        "recall" | "walk" | "lineage" | "tensions" | "bridge" | "scratchpad"
+        "recall"
+            | "walk"
+            | "lineage"
+            | "tensions"
+            | "bridge"
+            | "scratchpad"
+            | "deduce"
+            | "compile"
+            | "check_model"
+            | "dream"
     )
 }
 
@@ -153,7 +162,7 @@ pub fn parse_verb_tag(text: &str) -> Option<VerbCall> {
                 .unwrap_or_default();
             if is_valid_query(&q) {
                 let key = match op.as_str() {
-                    "recall" => "query",
+                    "recall" | "deduce" | "compile" | "check_model" | "dream" => "query",
                     "tensions" => "topic",
                     _ => "concept",
                 };

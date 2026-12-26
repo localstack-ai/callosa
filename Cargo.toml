@@ -34,6 +34,10 @@ path = "dev/tests/adversarial_tests.rs"
 name = "thalamus_tests"
 path = "dev/tests/thalamus_tests.rs"
 
+[[test]]
+name = "minds_eye_tests"
+path = "dev/tests/minds_eye_tests.rs"
+
 [dependencies]
 axum = { version = "0.7", features = ["json"] }
 clap = { version = "4", features = ["derive"] }

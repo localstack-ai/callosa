@@ -250,10 +250,14 @@ function renderStatus(status) {
     $('lociraStatusText').textContent = `Locira: ${disc.locira.brain_count} brain${disc.locira.brain_count === 1 ? '' : 's'} (${disc.locira.latency_ms}ms)`;
     $('lociraUiLink').href = disc.locira.url;
     $('lociraUiLink').classList.remove('hidden');
+    const meBase = (status.config?.minds_eye?.url || disc.locira.url).replace(/\/+$/, '');
+    $('mindsEyeUiLink').href = `${meBase}/minds-eye`;
+    $('mindsEyeUiLink').classList.remove('hidden');
   } else {
     $('lociraDot').className = 'dot warn';
     $('lociraStatusText').textContent = 'Locira: offline';
     $('lociraUiLink').classList.add('hidden');
+    $('mindsEyeUiLink').classList.add('hidden');
   }
 
   // Cognitive master toggle
@@ -379,6 +383,8 @@ function formatTime(tsMs) {
 
 function badgeForKind(kind) {
   switch (kind) {
+    case 'minds_eye':
+      return ["MIND'S EYE", 'cyan', "Mind's Eye Physics Check", 'Callosa queried Locira v3 Mind\'s Eye mid-thought to verify physical dynamics or assembly geometry.', 'Catches physical faults (bind-up, boiling clamps, shorted rails, low ICP) and updates the live 3D workbench.'];
     case 'intuition':
       return ['INTUITION', 'cyan', 'Subconscious Flash', 'A Locira memory cleared ρ ≥ 1.0 mid-thought and was spliced as an <intuition> block.', 'The LLM sees this warning/fact immediately and adjusts its reasoning before answering.'];
     case 'verb':
@@ -443,6 +449,12 @@ function populateSettingsForm(cfg) {
   $('setContMode').value = cfg.cognitive.continuation_mode || 'auto';
   $('setTopK').value = cfg.cognitive.subconscious_top_k;
 
+  const me = cfg.minds_eye || {};
+  $('setMindsEyeEnabled').checked = Boolean(me.enabled);
+  $('setMindsEyeInjectVerified').checked = me.inject_on_verified !== false;
+  $('setMindsEyeUrl').value = me.url || 'http://127.0.0.1:8777';
+  $('setMindsEyeMaxInj').value = Number.isFinite(me.max_injections_per_turn) ? me.max_injections_per_turn : 2;
+
   $('setThresholdScale').value = cfg.gate.threshold_scale;
   $('thresholdScaleVal').textContent = `${Number(cfg.gate.threshold_scale).toFixed(2)}×`;
   $('setCooldown').value = cfg.gate.cooldown_tokens;
@@ -506,6 +518,13 @@ function collectSettingsFromForm() {
   base.cognitive.enable_locira_telemetry = $('setTelemetry').checked;
   base.cognitive.continuation_mode = $('setContMode').value;
   base.cognitive.subconscious_top_k = parseInt($('setTopK').value, 10) || 6;
+
+  base.minds_eye = base.minds_eye || {};
+  base.minds_eye.enabled = $('setMindsEyeEnabled').checked;
+  base.minds_eye.inject_on_verified = $('setMindsEyeInjectVerified').checked;
+  base.minds_eye.url = $('setMindsEyeUrl').value.trim() || 'http://127.0.0.1:8777';
+  const maxInj = parseInt($('setMindsEyeMaxInj').value, 10);
+  base.minds_eye.max_injections_per_turn = Number.isFinite(maxInj) ? maxInj : 2;
 
   base.gate.threshold_scale = parseFloat($('setThresholdScale').value) || 1.0;
   base.gate.cooldown_tokens = parseInt($('setCooldown').value, 10) || 0;
