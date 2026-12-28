@@ -21,11 +21,15 @@ A plain-English guide to running **Callosa Studio**, connecting your AI agents, 
 ### Start Callosa + Brain Trainer
 
 ```bash
-# 1. Start Callosa (proxy + Studio dashboard on :8790)
-./target/release/callosa --no-open
+# Foreground (starts Callosa :8790 + Brain Trainer :8795 together)
+./start.sh
 
-# 2. Start Brain Trainer backend & standalone UI (on :8795)
-./brain_trainer/run.sh
+# Background / manage / enable autostart on boot
+./start.sh -d                 # detached (logs in ~/.local/state/callosa/)
+./start.sh --status           # show status, HTTP health & autostart
+./start.sh --restart          # restart both services
+./start.sh --stop             # stop both services
+./start.sh --install-service  # install ~/.local/bin/callosa & enable systemd user units
 ```
 
 Open:

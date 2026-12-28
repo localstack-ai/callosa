@@ -50,6 +50,12 @@ Tested live across `Qwen4-35B-A3B`, `Inkling-2-Mini`, and `Mistral-5-Nano` plus 
 # Install Callosa + CPU memory filter (Linux x86_64)
 curl -fsSL https://raw.githubusercontent.com/localstack-ai/callosa/main/install.sh | bash
 callosa
+
+# Or from a cloned repo (starts Callosa + Brain Trainer together):
+./start.sh                    # foreground
+./start.sh -d                 # background
+./start.sh --status           # check health
+./start.sh --install-service  # enable systemd user autostart on boot
 ```
 
 Point any OpenAI-compatible client at `http://127.0.0.1:8790/v1` (API key: `callosa`) and open `http://127.0.0.1:8790/studio`.
