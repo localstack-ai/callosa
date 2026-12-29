@@ -1008,9 +1008,6 @@ impl LociraClient {
                         found_graph = Some(g);
                         break;
                     }
-                    if found_graph.is_none() {
-                        found_graph = Some(g);
-                    }
                 }
                 let (items_by_id, edges, _) = found_graph.unwrap_or_default();
                 let mut adj: HashMap<i64, Vec<(String, i64)>> = HashMap::new();
@@ -1065,9 +1062,6 @@ impl LociraClient {
                     if items.contains_key(&target_id) {
                         found_items = items;
                         break;
-                    }
-                    if found_items.is_empty() {
-                        found_items = items;
                     }
                 }
                 let items_by_id = found_items;
@@ -1169,12 +1163,19 @@ impl LociraClient {
         }
     }
 
-    pub async fn top_linked_neighbor(&self, item_id: i64, brains: &[String]) -> Option<(String, String)> {
+    pub async fn top_linked_neighbor_with_id(
+        &self,
+        item_id: i64,
+        brains: &[String],
+    ) -> Option<(String, String, i64)> {
         let target_brains = collect_target_brains(brains);
         let res = tokio::time::timeout(Duration::from_millis(120), async {
             for tb in &target_brains {
                 let (items, edges, _) = self.fetch_viewer_graph(tb.as_deref()).await;
-                let mut best: Option<(usize, &str, String)> = None;
+                if !items.contains_key(&item_id) {
+                    continue;
+                }
+                let mut best: Option<(usize, &str, String, i64)> = None;
                 for (src, rel, dst) in &edges {
                     let nb_id = if *src == item_id {
                         *dst
@@ -1193,18 +1194,24 @@ impl LociraClient {
                             _ => (5, "linked note"),
                         };
                         if best.as_ref().map(|b| prio < b.0).unwrap_or(true) {
-                            best = Some((prio, label, nb.title.clone()));
+                            best = Some((prio, label, nb.title.clone(), nb_id));
                         }
                     }
                 }
-                if let Some((_, label, title)) = best {
-                    return Some((label.to_string(), title));
+                if let Some((_, label, title, nb_id)) = best {
+                    return Some((label.to_string(), title, nb_id));
                 }
             }
             None
         })
         .await;
         res.ok().flatten()
+    }
+
+    pub async fn top_linked_neighbor(&self, item_id: i64, brains: &[String]) -> Option<(String, String)> {
+        self.top_linked_neighbor_with_id(item_id, brains)
+            .await
+            .map(|(label, title, _)| (label, title))
     }
 
     pub fn fire_telemetry(&self, event_type: &str, payload: Value) {

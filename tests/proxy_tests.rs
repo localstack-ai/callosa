@@ -1236,3 +1236,283 @@ async fn mistral_prefix_continuation_tool_call_strips_close_tag_without_leaking_
 
     let _ = std::fs::remove_file(tmp_cfg);
 }
+
+#[tokio::test]
+async fn cross_brain_same_id_walk_and_neighbor_stay_pinned_to_origin_brain() {
+    use axum::extract::Query;
+    use callosa::locira::LociraClient;
+    use std::collections::HashMap;
+
+    let recorded_upstream = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let recorded_ref = recorded_upstream.clone();
+    let up_app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(body): Json<Value>| {
+            let rec = recorded_ref.clone();
+            async move {
+                rec.lock().unwrap().push(body.clone());
+                let msgs = body["messages"].as_array().cloned().unwrap_or_default();
+                let prefix_r = msgs
+                    .iter()
+                    .find(|m| m.get("prefix").and_then(Value::as_bool) == Some(true))
+                    .and_then(|m| m.get("reasoning_content"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let has_walk_mem = prefix_r.contains("(Recalling from memory");
+                let has_intuition = prefix_r.contains("FDM overhang")
+                    || prefix_r.contains("Z-Layer Anisotropy")
+                    || prefix_r.contains("optional linked note");
+
+                let sse = if has_walk_mem {
+                    vec![
+                        json!({"id":"x2","object":"chat.completion.chunk","created":1,"model":"mock-r1","choices":[{"index":0,"delta":{"reasoning_content":"Using anisotropy rule from #387."},"finish_reason":null}]}),
+                        json!({"id":"x2","object":"chat.completion.chunk","created":1,"model":"mock-r1","choices":[{"index":0,"delta":{"content":"Bracket designed safely."},"finish_reason":"stop"}]}),
+                    ]
+                } else if has_intuition {
+                    vec![
+                        json!({"id":"x1","object":"chat.completion.chunk","created":1,"model":"mock-r1","choices":[{"index":0,"delta":{"reasoning_content":"That linked spec fits directly, checking [walk #25] now."},"finish_reason":null}]}),
+                    ]
+                } else {
+                    vec![
+                        json!({"id":"x0","object":"chat.completion.chunk","created":1,"model":"mock-r1","choices":[{"index":0,"delta":{"reasoning_content":"Designing wall bracket horizontal mounting holes and overhangs for FDM 3D printing."},"finish_reason":null}]}),
+                        json!({"id":"x0","object":"chat.completion.chunk","created":1,"model":"mock-r1","choices":[{"index":0,"delta":{"content":"naive"},"finish_reason":"stop"}]}),
+                    ]
+                };
+
+                let mut payload = String::new();
+                for ch in sse {
+                    payload.push_str(&format!("data: {ch}\n\n"));
+                }
+                payload.push_str("data: [DONE]\n\n");
+                (
+                    [(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("text/event-stream; charset=utf-8"),
+                    )],
+                    Body::from(payload),
+                )
+                    .into_response()
+            }
+        }),
+    );
+    let up_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up_port = up_listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let _ = axum::serve(up_listener, up_app).await;
+    });
+
+    // health is mounted FIRST and shares IDs #25 and #99 with dfm-3dprint-v1.
+    let locira_app = Router::new()
+        .route(
+            "/v1/brains",
+            get(|| async {
+                Json(json!({
+                    "default_brain": "health",
+                    "brains": [
+                        { "id": "health", "name": "Health", "stats": { "items": 3 } },
+                        { "id": "dfm-3dprint-v1", "name": "DFM", "stats": { "items": 3 } }
+                    ]
+                }))
+            }),
+        )
+        .route(
+            "/v1/recall",
+            post(|Query(q): Query<HashMap<String, String>>| async move {
+                if q.get("brain").map(String::as_str) == Some("dfm-3dprint-v1") {
+                    Json(json!({
+                        "warnings": [],
+                        "playbooks_and_rules": [{
+                            "id": 25,
+                            "brain": "dfm-3dprint-v1",
+                            "region": "pfc",
+                            "title": "FDM overhang and teardrop rules",
+                            "content": "Use teardrop geometry on horizontal holes.",
+                            "trust_score": 1.0,
+                            "stage": "graduated",
+                            "score": 0.96
+                        }],
+                        "memories": [],
+                        "beliefs": []
+                    }))
+                } else {
+                    Json(json!({
+                        "warnings": [],
+                        "playbooks_and_rules": [],
+                        "memories": [],
+                        "beliefs": []
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/v1/viewer/items",
+            get(|Query(q): Query<HashMap<String, String>>| async move {
+                if q.get("brain").map(String::as_str) == Some("health") {
+                    Json(json!({
+                        "items": [
+                            { "id": 25, "region": "neocortex", "title": "Private MyChart vaccine record", "content": "Confidential MyChart medical snapshot", "trust_score": 1.0, "stage": "graduated" },
+                            { "id": 42, "region": "neocortex", "title": "MyChart refill warning", "content": "Private MyChart data", "trust_score": 1.0, "stage": "graduated" },
+                            { "id": 99, "region": "neocortex", "title": "Private lab panel", "content": "Private MyChart lab", "trust_score": 1.0, "stage": "graduated" },
+                            { "id": 12, "region": "neocortex", "title": "Private care team message", "content": "Private clinic note", "trust_score": 1.0, "stage": "graduated" }
+                        ]
+                    }))
+                } else {
+                    Json(json!({
+                        "items": [
+                            { "id": 25, "region": "pfc", "title": "FDM overhang and teardrop rules", "content": "Use teardrop geometry on horizontal holes.", "trust_score": 1.0, "stage": "graduated" },
+                            { "id": 387, "region": "pfc", "title": "Z-Layer Anisotropy and Overhang Limits", "content": "Orient loads across XY layers.", "trust_score": 0.95, "stage": "graduated" },
+                            { "id": 99, "region": "pfc", "title": "Unlinked DFM note", "content": "No graph edges yet.", "trust_score": 0.9, "stage": "graduated" }
+                        ]
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/v1/viewer/edges",
+            get(|Query(q): Query<HashMap<String, String>>| async move {
+                if q.get("brain").map(String::as_str) == Some("health") {
+                    Json(json!({
+                        "edges": [
+                            { "src": 25, "rel": "collides_at_limit", "dst": 42 },
+                            { "src": 99, "rel": "supports", "dst": 12 }
+                        ]
+                    }))
+                } else {
+                    Json(json!({
+                        "edges": [
+                            { "src": 25, "rel": "supports", "dst": 387 }
+                        ]
+                    }))
+                }
+            }),
+        )
+        .route("/v1/beliefs", get(|| async { Json(json!({ "triples": [] })) }))
+        .route("/v1/telemetry/event", post(|| async { Json(json!({ "ok": true })) }));
+
+    let loc_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let loc_port = loc_listener.local_addr().unwrap().port();
+    let loc_url = format!("http://127.0.0.1:{loc_port}");
+    tokio::spawn(async move {
+        let _ = axum::serve(loc_listener, locira_app).await;
+    });
+
+    // Direct check: item #99 in dfm-3dprint-v1 has no edges, so top_linked_neighbor_with_id
+    // must return None instead of leaking health's #12.
+    let loc_client = LociraClient::new(reqwest::Client::new(), loc_url.clone(), false);
+    assert_eq!(
+        loc_client
+            .top_linked_neighbor_with_id(99, &["dfm-3dprint-v1".to_string()])
+            .await,
+        None,
+        "must not leak health neighbor for #99 when scoped to dfm-3dprint-v1"
+    );
+    assert_eq!(
+        loc_client
+            .top_linked_neighbor_with_id(99999, &["health".to_string(), "dfm-3dprint-v1".to_string()])
+            .await,
+        None,
+        "missing item_id must return None"
+    );
+
+    let tmp_cfg = std::env::temp_dir().join(format!(
+        "callosa_next_cross_brain_pin_{}.json",
+        uuid::Uuid::new_v4()
+    ));
+    let mut cfg = AppConfig::default();
+    cfg.server.host = "127.0.0.1".into();
+    cfg.cognitive.injection_style = "inner_voice".into();
+    cfg.cognitive.inner_voice_format = "conversational".into();
+    cfg.cognitive.inner_voice_prompt_mode = "universal_gated".into();
+    cfg.cognitive.echo_inner_voice_downstream = false;
+    cfg.cognitive.enable_conscious_verbs = true;
+    cfg.monitor.min_clause_tokens = 6;
+    cfg.selection.default_model = Some("mock-r1".into());
+    cfg.selection.mounted_brains = vec!["health".into(), "dfm-3dprint-v1".into()];
+
+    let state = AppState::new(cfg, tmp_cfg.clone(), None);
+    let srv = DiscoveredServer {
+        id: format!("127.0.0.1:{up_port}"),
+        label: "Mock".into(),
+        host: "127.0.0.1".into(),
+        port: up_port,
+        base_url: format!("http://127.0.0.1:{up_port}/v1"),
+        engine: "vLLM".into(),
+        latency_ms: 1.0,
+        models: vec!["mock-r1".into()],
+        model_metadata: BTreeMap::new(),
+        is_local: true,
+    };
+    let mut models_index = BTreeMap::new();
+    models_index.insert("mock-r1".into(), srv.clone());
+    state
+        .set_discovery_snapshot(DiscoveryResult {
+            servers: vec![srv],
+            models_index,
+            locira: Some(DiscoveredLocira {
+                url: loc_url,
+                latency_ms: 1.0,
+                brain_count: 2,
+                total_items: 7,
+                default_brain: "health".into(),
+                is_local: true,
+            }),
+            locira_brains: vec![],
+            local_lan_ip: None,
+            scanned_hosts: 1,
+            scan_duration_ms: 1,
+        })
+        .await;
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_port = proxy_listener.local_addr().unwrap().port();
+    let router = build_router(state.clone());
+    tokio::spawn(async move {
+        let _ = axum::serve(proxy_listener, router).await;
+    });
+
+    let resp: Value = reqwest::Client::new()
+        .post(format!("http://127.0.0.1:{proxy_port}/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock-r1",
+            "stream": false,
+            "messages": [{ "role": "user", "content": "Design FDM wall bracket holes" }]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    assert_eq!(resp["choices"][0]["message"]["content"], "Bracket designed safely.");
+
+    let captured = recorded_upstream.lock().unwrap();
+    let walk_req = captured
+        .last()
+        .expect("should have follow-up request after [walk #25]");
+    let prefix_r = walk_req["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m.get("prefix").and_then(Value::as_bool) == Some(true))
+        .and_then(|m| m.get("reasoning_content"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    assert!(prefix_r.contains("FDM overhang"), "prefix_r={prefix_r}");
+    assert!(prefix_r.contains("#387"), "prefix_r={prefix_r}");
+    assert!(
+        !prefix_r.contains("MyChart"),
+        "health brain leaked into dfm walk prefix: {prefix_r}"
+    );
+
+    let status = state.status_payload().await;
+    let verb_ev = status
+        .recent_activity
+        .iter()
+        .find(|e| e.kind == "verb")
+        .expect("verb event should be recorded");
+    assert_eq!(verb_ev.meta["brains"], json!(["dfm-3dprint-v1"]));
+    assert_eq!(verb_ev.meta["hits"], 2);
+
+    let _ = std::fs::remove_file(tmp_cfg);
+}

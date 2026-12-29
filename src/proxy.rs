@@ -23,7 +23,7 @@ use axum::Json;
 use futures::StreamExt;
 use regex::Regex;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -177,6 +177,18 @@ fn verb_dedup_key(v: &VerbCall) -> String {
     format!("{}:{}", v.op, parts.join("&"))
 }
 
+fn verb_dedup_key_with_brain(v: &VerbCall, item_brain_hints: &HashMap<i64, String>) -> String {
+    let base = verb_dedup_key(v);
+    if matches!(v.op.as_str(), "walk" | "lineage") && !v.attrs.contains_key("brains") {
+        if let Some(id) = v.attrs.get("id").and_then(|s| s.parse::<i64>().ok()) {
+            if let Some(brain) = item_brain_hints.get(&id) {
+                return format!("{base}&resolved_brain={brain}");
+            }
+        }
+    }
+    base
+}
+
 fn extract_intuition_id_and_brain(attrs: &str) -> Option<(i64, String)> {
     let id_cap = attr_id_regex().captures(attrs)?;
     let id = id_cap.get(1)?.as_str().parse::<i64>().ok()?;
@@ -188,7 +200,11 @@ fn extract_intuition_id_and_brain(attrs: &str) -> Option<(i64, String)> {
     Some((id, brain))
 }
 
-fn preseed_gate_from_messages(messages: &[Value], gate: &mut MetacognitiveGate) {
+fn preseed_gate_from_messages(
+    messages: &[Value],
+    gate: &mut MetacognitiveGate,
+    item_brain_hints: &mut HashMap<i64, String>,
+) {
     for msg in messages {
         let role = msg.get("role").and_then(Value::as_str).unwrap_or("");
         for field in ["reasoning_content", "reasoning"] {
@@ -198,6 +214,9 @@ fn preseed_gate_from_messages(messages: &[Value], gate: &mut MetacognitiveGate) 
                     if let Some((id, brain)) = extract_intuition_id_and_brain(attrs) {
                         let title = cap.get(2).map(|m| m.as_str().trim()).unwrap_or("");
                         gate.mark_delivered(&brain, id, title);
+                        if !brain.trim().is_empty() {
+                            item_brain_hints.insert(id, brain.clone());
+                        }
                     }
                 }
             }
@@ -212,6 +231,9 @@ fn preseed_gate_from_messages(messages: &[Value], gate: &mut MetacognitiveGate) 
             if let Some((id, brain)) = extract_intuition_id_and_brain(attrs) {
                 let title = cap.get(2).map(|m| m.as_str().trim()).unwrap_or("");
                 gate.mark_delivered(&brain, id, title);
+                if !brain.trim().is_empty() {
+                    item_brain_hints.insert(id, brain.clone());
+                }
             }
         }
 
@@ -222,6 +244,9 @@ fn preseed_gate_from_messages(messages: &[Value], gate: &mut MetacognitiveGate) 
                         for entry in arr {
                             if let Some(item) = parse_http_memory(entry, "") {
                                 gate.mark_delivered(&item.brain, item.id, &item.title);
+                                if !item.brain.trim().is_empty() {
+                                    item_brain_hints.insert(item.id, item.brain.clone());
+                                }
                             }
                         }
                     }
@@ -995,6 +1020,7 @@ async fn handle_scan_outcome(
     gate: &mut MetacognitiveGate,
     thalamus_turn: &mut ThalamusTurnState,
     wm: &mut WorkingMemory,
+    item_brain_hints: &mut HashMap<i64, String>,
     minds_eye_seen: &mut HashSet<(String, bool)>,
     minds_eye_injections: &mut usize,
     task_goal: &str,
@@ -1053,7 +1079,13 @@ async fn handle_scan_outcome(
         }
     }
 
-    let scored_cands: Vec<Candidate> = if !cfg.thalamus.mode.eq_ignore_ascii_case("off") {
+    let decision = gate.evaluate_preview(&out.cands, wm, tok_offset, out.lat_ms);
+    let thalamus_allowed = !cfg.thalamus.mode.eq_ignore_ascii_case("off")
+        && !matches!(
+            decision.reason.as_str(),
+            "budget" | "cooldown" | "dedup" | "no_candidates"
+        );
+    let scored_cands: Vec<Candidate> = if thalamus_allowed {
         out.cands
             .iter()
             .cloned()
@@ -1062,8 +1094,7 @@ async fn handle_scan_outcome(
     } else {
         Vec::new()
     };
-    let decision = gate.evaluate(&out.cands, wm, tok_offset, out.lat_ms);
-    let t_dec = if !cfg.thalamus.mode.eq_ignore_ascii_case("off") {
+    let t_dec = if thalamus_allowed {
         Some(
             state
                 .inner
@@ -1131,6 +1162,7 @@ async fn handle_scan_outcome(
             if td.fire {
                 if let Some(ref nudge) = td.wrap_up_nudge {
                     *intuitions_count += 1;
+                    gate.turn_interrupt_count += 1;
                     let inj = format!("\n\n{nudge}");
                     gate.last_interrupt_token =
                         estimate_tokens(&format!("{accumulated_reasoning}{inj}")) as isize;
@@ -1163,6 +1195,11 @@ async fn handle_scan_outcome(
     if let Some(winner) = winner {
         *intuitions_count += 1;
         let w_item = winner.item;
+        gate.mark_delivered(&w_item.brain, w_item.id, &w_item.title);
+        gate.turn_interrupt_count += 1;
+        if !w_item.brain.trim().is_empty() {
+            item_brain_hints.insert(w_item.id, w_item.brain.clone());
+        }
         wm.record_memory(
             &w_item,
             "subconscious",
@@ -1170,20 +1207,21 @@ async fn handle_scan_outcome(
         );
         let inj = if cfg.cognitive.injection_style.eq_ignore_ascii_case("inner_voice") {
             let link = if cfg.cognitive.enable_conscious_verbs {
-                let mut link_brains: Vec<String> = Vec::with_capacity(mounted_brains.len() + 1);
-                if !w_item.brain.trim().is_empty() {
-                    link_brains.push(w_item.brain.clone());
-                }
-                for b in mounted_brains {
-                    if !link_brains.iter().any(|x| x == b) {
-                        link_brains.push(b.clone());
-                    }
-                }
-                locira.top_linked_neighbor(w_item.id, &link_brains).await
+                let link_brains: Vec<String> = if !w_item.brain.trim().is_empty() {
+                    vec![w_item.brain.clone()]
+                } else {
+                    mounted_brains.to_vec()
+                };
+                locira.top_linked_neighbor_with_id(w_item.id, &link_brains).await
             } else {
                 None
             };
-            let link_ref = link.as_ref().map(|(l, t)| (l.as_str(), t.as_str()));
+            if let Some((_, _, nb_id)) = link.as_ref() {
+                if !w_item.brain.trim().is_empty() {
+                    item_brain_hints.insert(*nb_id, w_item.brain.clone());
+                }
+            }
+            let link_ref = link.as_ref().map(|(l, t, _)| (l.as_str(), t.as_str()));
             let thought = if let Some(whisper) = t_dec
                 .as_ref()
                 .and_then(|d| d.distilled_whisper.as_deref())
@@ -1259,6 +1297,10 @@ async fn execute_conscious_verb(
     minds_eye: Option<&MindsEyeClient>,
     cfg: &AppConfig,
     mounted_brains: &[String],
+    item_brain_hints: &mut HashMap<i64, String>,
+    seen_verbs: &mut HashSet<String>,
+    sticky_brains: &[String],
+    last_routed_brains: &[String],
     wm: &mut WorkingMemory,
     gate: &mut MetacognitiveGate,
     request_id: &str,
@@ -1322,21 +1364,61 @@ async fn execute_conscious_verb(
             format!("<mem op=\"scratchpad\">updated {key}</mem>")
         }
     } else {
+        let effective_brains: Vec<String> =
+            if matches!(verb.op.as_str(), "walk" | "lineage") && !verb.attrs.contains_key("brains") {
+                let target_id = verb
+                    .attrs
+                    .get("id")
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .filter(|&id| id > 0);
+                if let Some(origin_brain) = target_id.and_then(|id| item_brain_hints.get(&id)) {
+                    vec![origin_brain.clone()]
+                } else {
+                    let mut ordered: Vec<String> = Vec::with_capacity(mounted_brains.len());
+                    for b in sticky_brains {
+                        if !ordered.iter().any(|x| x == b) {
+                            ordered.push(b.clone());
+                        }
+                    }
+                    for b in last_routed_brains {
+                        if !ordered.iter().any(|x| x == b) {
+                            ordered.push(b.clone());
+                        }
+                    }
+                    if mounted_brains.iter().any(|b| b == "core")
+                        && !ordered.iter().any(|x| x == "core")
+                    {
+                        ordered.push("core".to_string());
+                    }
+                    for b in mounted_brains {
+                        if !ordered.iter().any(|x| x == b) {
+                            ordered.push(b.clone());
+                        }
+                    }
+                    ordered
+                }
+            } else {
+                mounted_brains.to_vec()
+            };
         let (items, note) = locira
-            .execute_verb(verb, mounted_brains)
+            .execute_verb(verb, &effective_brains)
             .await
             .unwrap_or_else(|e| (Vec::new(), e));
         for it in &items {
+            if !it.brain.trim().is_empty() {
+                item_brain_hints.insert(it.id, it.brain.clone());
+            }
             wm.record_memory(it, "conscious", cfg.monitor.max_entity_anchors.max(4));
             gate.mark_delivered(&it.brain, it.id, &it.title);
         }
+        seen_verbs.insert(verb_dedup_key_with_brain(verb, item_brain_hints));
         state
             .emit_activity(ActivityEvent::now(
                 "verb",
                 request_id,
                 effective_model,
                 format!("{} -> {} hit(s)", verb.raw_tag, items.len()),
-                json!({ "op": verb.op, "hits": items.len() }),
+                json!({ "op": verb.op, "hits": items.len(), "brains": effective_brains }),
             ))
             .await;
         if is_inner_voice {
@@ -1386,7 +1468,8 @@ async fn execute_cognitive_stream(
     let mut wm = WorkingMemory::from_prompt(&anchor_seed, mounted_brains);
     let mut gate = MetacognitiveGate::new(cfg.gate.clone());
     let mut thalamus_turn = ThalamusTurnState::default();
-    preseed_gate_from_messages(&raw_messages, &mut gate);
+    let mut item_brain_hints: HashMap<i64, String> = HashMap::new();
+    preseed_gate_from_messages(&raw_messages, &mut gate, &mut item_brain_hints);
 
     let mut monitor = SubconsciousMonitor::new(cfg.monitor.clone());
     let mut mimicry_reasoning_stripper = StreamXmlStripper::mimicry_only();
@@ -1395,6 +1478,7 @@ async fn execute_cognitive_stream(
     let mut downstream_content_stripper = StreamXmlStripper::new();
     let mut seen_verbs: HashSet<String> = HashSet::new();
     let mut sticky_brains: Vec<String> = Vec::new();
+    let mut last_routed_brains: Vec<String> = Vec::new();
 
     let locira = LociraClient::new(
         state.inner.http_client.clone(),
@@ -1555,6 +1639,9 @@ async fn execute_cognitive_stream(
                         if allow_interrupt && !saw_output_phase {
                             if let Some(Ok(out)) = scan_res {
                                 update_sticky_brains(&mut sticky_brains, &out.cands);
+                                if !out.routed_brains.is_empty() {
+                                    last_routed_brains = out.routed_brains.clone();
+                                }
                                 let tok_offset = estimate_tokens(&accumulated_reasoning) as isize;
                                 if let Some(inj) = handle_scan_outcome(
                                     state,
@@ -1564,6 +1651,7 @@ async fn execute_cognitive_stream(
                                     &mut gate,
                                     &mut thalamus_turn,
                                     &mut wm,
+                                    &mut item_brain_hints,
                                     &mut minds_eye_seen,
                                     &mut minds_eye_injections,
                                     &prompt_text,
@@ -1620,6 +1708,9 @@ async fn execute_cognitive_stream(
                                     if let Some(task) = in_flight_scan.take() {
                                         if let Ok(out) = task.finish().await {
                                             update_sticky_brains(&mut sticky_brains, &out.cands);
+                                            if !out.routed_brains.is_empty() {
+                                                last_routed_brains = out.routed_brains.clone();
+                                            }
                                             let tok_offset = estimate_tokens(&accumulated_reasoning) as isize;
                                             if let Some(inj) = handle_scan_outcome(
                                                 state,
@@ -1629,6 +1720,7 @@ async fn execute_cognitive_stream(
                                                 &mut gate,
                                                 &mut thalamus_turn,
                                                 &mut wm,
+                                                &mut item_brain_hints,
                                                 &mut minds_eye_seen,
                                                 &mut minds_eye_injections,
                                                 &prompt_text,
@@ -1915,7 +2007,7 @@ async fn execute_cognitive_stream(
                                                 if let Some((next_scan_pos, raw_verb)) = detected {
                                                     verb_scan_pos = next_scan_pos;
                                                     if let Some(verb) = parse_verb_tag(&raw_verb) {
-                                                        if seen_verbs.insert(verb_dedup_key(&verb))
+                                                        if seen_verbs.insert(verb_dedup_key_with_brain(&verb, &item_brain_hints))
                                                         {
                                                             drop(in_flight_scan.take());
                                                             conscious_calls += 1;
@@ -1925,6 +2017,10 @@ async fn execute_cognitive_stream(
                                                                 minds_eye_client.as_ref(),
                                                                 &cfg,
                                                                 mounted_brains,
+                                                                &mut item_brain_hints,
+                                                                &mut seen_verbs,
+                                                                &sticky_brains,
+                                                                &last_routed_brains,
                                                                 &mut wm,
                                                                 &mut gate,
                                                                 request_id,
@@ -2022,6 +2118,9 @@ async fn execute_cognitive_stream(
                                     if let Some(task) = in_flight_scan.take() {
                                         if let Ok(out) = task.finish().await {
                                             update_sticky_brains(&mut sticky_brains, &out.cands);
+                                            if !out.routed_brains.is_empty() {
+                                                last_routed_brains = out.routed_brains.clone();
+                                            }
                                             let tok_offset = estimate_tokens(&accumulated_reasoning) as isize;
                                             if let Some(inj) = handle_scan_outcome(
                                                 state,
@@ -2031,6 +2130,7 @@ async fn execute_cognitive_stream(
                                                 &mut gate,
                                                 &mut thalamus_turn,
                                                 &mut wm,
+                                                &mut item_brain_hints,
                                                 &mut minds_eye_seen,
                                                 &mut minds_eye_injections,
                                                 &prompt_text,
@@ -2153,7 +2253,7 @@ async fn execute_cognitive_stream(
                                 if allow_interrupt && deferred_injection.is_some() {
                                     deferred_chars_seen += clean_reasoning.chars().count();
                                     if ends_at_safe_boundary(&accumulated_reasoning)
-                                        || deferred_chars_seen >= 24
+                                        || deferred_chars_seen >= 64
                                     {
                                         pending_injection_text = deferred_injection.take();
                                         abort_segment = true;
@@ -2179,7 +2279,7 @@ async fn execute_cognitive_stream(
                                     if let Some((next_scan_pos, raw_verb)) = detected {
                                         verb_scan_pos = next_scan_pos;
                                         if let Some(verb) = parse_verb_tag(&raw_verb) {
-                                            if !seen_verbs.insert(verb_dedup_key(&verb)) {
+                                            if !seen_verbs.insert(verb_dedup_key_with_brain(&verb, &item_brain_hints)) {
                                                 continue;
                                             }
                                             drop(in_flight_scan.take());
@@ -2190,6 +2290,10 @@ async fn execute_cognitive_stream(
                                                 minds_eye_client.as_ref(),
                                                 &cfg,
                                                 mounted_brains,
+                                                &mut item_brain_hints,
+                                                &mut seen_verbs,
+                                                &sticky_brains,
+                                                &last_routed_brains,
                                                 &mut wm,
                                                 &mut gate,
                                                 request_id,

@@ -896,3 +896,248 @@ fn multi_brain_router_domains_core_sticky_and_word_boundaries() {
     let out_small = select_brains_for_recall("anything at all", &small, &catalog, &[], 4);
     assert_eq!(out_small, small);
 }
+
+#[test]
+fn find_latest_inline_verb_ignores_negated_and_deliberative_mentions() {
+    let ignored = [
+        "Do not emit [walk #1657].",
+        "Should I emit [walk #2290]",
+        "I should emit [walk #1628]?",
+        "This looks unrelated, so ignore [walk #2242]",
+        "Linked fix — emit [walk #2290] only if relevant",
+        "don't call [walk #5]",
+        "Avoid calling [walk #42] here",
+        "Whether to emit [walk #882] is unclear",
+    ];
+    for s in ignored {
+        assert!(
+            find_latest_inline_verb(s).is_none(),
+            "expected None for negated/deliberative mention: {s:?}"
+        );
+    }
+
+    let valid = [
+        ("Checking linked note [walk #412] now", "[walk #412]"),
+        ("This note is relevant, so emit [walk #25]", "[walk #25]"),
+        ("I should emit [walk #5]", "[walk #5]"),
+        ("Emit `[walk #25]` now", "[walk #25]"),
+    ];
+    for (s, expected) in valid {
+        let found = find_latest_inline_verb(s).map(|(_, _, raw)| raw);
+        assert_eq!(found.as_deref(), Some(expected), "input={s:?}");
+    }
+}
+
+#[tokio::test]
+async fn proxy_thalamus_dedups_below_tau_and_enforces_interrupt_budget() {
+    let t2_calls = Arc::new(AtomicUsize::new(0));
+    let t2_calls_ref = t2_calls.clone();
+    let t2_app = Router::new().route(
+        "/completion",
+        post(move || {
+            let cnt = t2_calls_ref.clone();
+            async move {
+                cnt.fetch_add(1, Ordering::SeqCst);
+                Json(json!({
+                    "content": "INJECT: Double-check FDM horizontal hole clearance (use +0.20mm radial).",
+                    "completion_probabilities": []
+                }))
+            }
+        }),
+    );
+    let t2_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let t2_url = format!("http://127.0.0.1:{}", t2_listener.local_addr().unwrap().port());
+    let t2_srv = tokio::spawn(async move {
+        axum::serve(t2_listener, t2_app).await.unwrap();
+    });
+
+    let loc_app = Router::new()
+        .route(
+            "/v1/brains",
+            get(|| async {
+                Json(json!({
+                    "default_brain": "dfm-3dprint-v1",
+                    "brains": [{ "id": "dfm-3dprint-v1", "name": "DFM", "stats": { "items": 2 }, "is_default": true }]
+                }))
+            }),
+        )
+        .route(
+            "/v1/recall",
+            post(|| async {
+                // score=0.50 -> below heuristic tau (0.76 * 1.0 = 0.76, ratio ~0.66 < 1.0),
+                // but above tier1_prefilter_ratio (0.35), so ONLY Thalamus Tier 2 fires it.
+                Json(json!({
+                    "warnings": [],
+                    "playbooks_and_rules": [
+                        {
+                            "id": 5, "brain": "dfm-3dprint-v1", "region": "pfc",
+                            "title": "Vertical vs horizontal hole tolerance asymmetry in FDM",
+                            "content": "Add +0.20 mm radial clearance to horizontal holes.",
+                            "trust_score": 1.0, "stage": "graduated", "score": 0.45
+                        },
+                        {
+                            "id": 6, "brain": "dfm-3dprint-v1", "region": "pfc",
+                            "title": "Minimum wall thickness for FDM brackets",
+                            "content": "Keep structural walls at least 3 mm thick.",
+                            "trust_score": 1.0, "stage": "graduated", "score": 0.42
+                        }
+                    ],
+                    "memories": [],
+                    "beliefs": []
+                }))
+            }),
+        )
+        .route(
+            "/v1/viewer/items",
+            get(|| async { Json(json!({ "items": [] })) }),
+        )
+        .route(
+            "/v1/viewer/edges",
+            get(|| async { Json(json!({ "edges": [] })) }),
+        )
+        .route("/v1/beliefs", get(|| async { Json(json!({ "triples": [] })) }))
+        .route("/v1/telemetry/event", post(|| async { StatusCode::OK }));
+    let loc_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let loc_url = format!("http://127.0.0.1:{}", loc_listener.local_addr().unwrap().port());
+    let loc_srv = tokio::spawn(async move {
+        axum::serve(loc_listener, loc_app).await.unwrap();
+    });
+
+    let up_calls = Arc::new(AtomicUsize::new(0));
+    let up_calls_ref = up_calls.clone();
+    let up_app = Router::new().route(
+        "/v1/chat/completions",
+        post(move || {
+            let calls = up_calls_ref.clone();
+            async move {
+                let idx = calls.fetch_add(1, Ordering::SeqCst);
+                let sse = if idx == 0 {
+                    vec![
+                        json!({"id":"d0","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":{"reasoning_content":"First clause about printing horizontal M6 holes in the wall bracket now. "},"finish_reason":null}]}),
+                        json!({"id":"d0","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":{"content":"naive"},"finish_reason":"stop"}]}),
+                    ]
+                } else {
+                    vec![
+                        json!({"id":"d1","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":{"reasoning_content":"Second clause about printing horizontal M6 holes again in the bracket now. "},"finish_reason":null}]}),
+                        json!({"id":"d1","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":{"content":"done"},"finish_reason":"stop"}]}),
+                    ]
+                };
+                let mut payload = String::new();
+                for ch in sse {
+                    payload.push_str(&format!("data: {ch}\n\n"));
+                }
+                payload.push_str("data: [DONE]\n\n");
+                (
+                    [(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream"))],
+                    Body::from(payload),
+                )
+                    .into_response()
+            }
+        }),
+    );
+    let up_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up_port = up_listener.local_addr().unwrap().port();
+    let up_srv = tokio::spawn(async move {
+        axum::serve(up_listener, up_app).await.unwrap();
+    });
+
+    let mut cfg = AppConfig::default();
+    cfg.cognitive.injection_style = "inner_voice".to_string();
+    cfg.cognitive.enable_conscious_verbs = false;
+    cfg.monitor.min_clause_tokens = 6;
+    cfg.gate.cooldown_tokens = 0;
+    cfg.gate.max_subconscious_interrupts = 1;
+    cfg.thalamus.mode = "tier2".to_string();
+    cfg.thalamus.tier2_server_url = t2_url;
+    cfg.thalamus.tier1_prefilter_ratio = 0.35;
+    cfg.selection.default_model = Some("mock".to_string());
+    cfg.selection.mounted_brains = vec!["dfm-3dprint-v1".to_string()];
+
+    let tmp = tempfile::tempdir().unwrap();
+    let state = AppState::new(cfg, tmp.path().join("state.json"), None);
+    let srv_info = DiscoveredServer {
+        id: format!("127.0.0.1:{up_port}"),
+        label: "Mock".to_string(),
+        host: "127.0.0.1".to_string(),
+        port: up_port,
+        base_url: format!("http://127.0.0.1:{up_port}/v1"),
+        engine: "vLLM".to_string(),
+        models: vec!["mock".to_string()],
+        model_metadata: BTreeMap::new(),
+        latency_ms: 1.0,
+        is_local: true,
+    };
+    let mut models_index = BTreeMap::new();
+    models_index.insert("mock".to_string(), srv_info.clone());
+    state
+        .set_discovery_snapshot(DiscoveryResult {
+            servers: vec![srv_info],
+            models_index,
+            locira: Some(DiscoveredLocira {
+                url: loc_url,
+                default_brain: "dfm-3dprint-v1".to_string(),
+                brain_count: 1,
+                total_items: 2,
+                latency_ms: 1.0,
+                is_local: true,
+            }),
+            locira_brains: vec![LociraBrain {
+                id: "dfm-3dprint-v1".to_string(),
+                name: "DFM".to_string(),
+                description: String::new(),
+                item_count: 2,
+                domain: String::new(),
+                is_default: true,
+            }],
+            local_lan_ip: None,
+            scanned_hosts: 1,
+            scan_duration_ms: 1,
+        })
+        .await;
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_port = proxy_listener.local_addr().unwrap().port();
+    let router = build_router(state.clone());
+    let proxy_srv = tokio::spawn(async move {
+        axum::serve(proxy_listener, router).await.unwrap();
+    });
+
+    let client = reqwest::Client::new();
+    let resp: Value = client
+        .post(format!("http://127.0.0.1:{proxy_port}/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock",
+            "stream": false,
+            "messages": [{ "role": "user", "content": "Design FDM wall bracket holes" }]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    assert_eq!(resp["choices"][0]["message"]["content"], "done");
+    let status = state.status_payload().await;
+    let intuitions: Vec<_> = status
+        .recent_activity
+        .iter()
+        .filter(|e| e.kind == "intuition")
+        .collect();
+    assert_eq!(
+        intuitions.len(),
+        1,
+        "expected exactly 1 Thalamus intuition under budget=1, got {:?}",
+        intuitions
+    );
+    assert_eq!(
+        t2_calls.load(Ordering::SeqCst),
+        1,
+        "Tier 2 must not be invoked again after budget is exhausted"
+    );
+
+    t2_srv.abort();
+    loc_srv.abort();
+    up_srv.abort();
+    proxy_srv.abort();
+}

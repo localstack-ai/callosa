@@ -194,8 +194,8 @@ impl MetacognitiveGate {
         cand
     }
 
-    pub fn evaluate(
-        &mut self,
+    pub fn evaluate_preview(
+        &self,
         candidates: &[Candidate],
         wm: &WorkingMemory,
         current_token_offset: isize,
@@ -255,9 +255,6 @@ impl MetacognitiveGate {
 
         if let Some(m_star) = winner {
             if m_star.normalized_ratio >= 1.0 {
-                self.mark_delivered(&m_star.item.brain, m_star.item.id, &m_star.item.title);
-                self.last_interrupt_token = current_token_offset;
-                self.turn_interrupt_count += 1;
                 return GateDecision {
                     fire: true,
                     reason: "fired".to_string(),
@@ -282,5 +279,23 @@ impl MetacognitiveGate {
             evaluated_count: scored.len(),
             scan_latency_ms,
         }
+    }
+
+    pub fn evaluate(
+        &mut self,
+        candidates: &[Candidate],
+        wm: &WorkingMemory,
+        current_token_offset: isize,
+        scan_latency_ms: f64,
+    ) -> GateDecision {
+        let dec = self.evaluate_preview(candidates, wm, current_token_offset, scan_latency_ms);
+        if dec.fire {
+            if let Some(ref m_star) = dec.winner {
+                self.mark_delivered(&m_star.item.brain, m_star.item.id, &m_star.item.title);
+                self.last_interrupt_token = current_token_offset;
+                self.turn_interrupt_count += 1;
+            }
+        }
+        dec
     }
 }

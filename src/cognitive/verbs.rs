@@ -62,6 +62,70 @@ fn is_valid_query(q: &str) -> bool {
     )
 }
 
+fn negated_verb_prefix_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)\b(?:do\s+not|don't|dont|cannot|can't|cant|will\s+not|won't|wont|would\s+not|wouldn't|should\s+not|shouldn't|need\s+not|no\s+need(?:\s+to)?|never|avoid|skip|skipping|ignore|ignoring|without|not)(?:\s+(?:to\s+)?(?:emit|emitting|call|calling|use|using|run|running|trigger|triggering|invoke|invoking|include|including|write|writing|output|outputting|send|sending))?\s*$",
+        )
+        .expect("valid negated verb prefix regex")
+    })
+}
+
+fn deliberative_verb_prefix_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)\b(?:should\s+i|do\s+i(?:\s+need\s+to)?|need\s+i|whether\s+(?:i\s+should|to)|if\s+i\s+should|wondering\s+(?:if|whether)\s+to)(?:\s+(?:even\s+|really\s+|perhaps\s+|also\s+)?(?:emit|call|use|run|trigger|invoke|include|write))?\s*$",
+        )
+        .expect("valid deliberative verb prefix regex")
+    })
+}
+
+fn hint_echo_dash_prefix_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)[—–-]\s*emit\s*$").expect("valid hint echo prefix regex"))
+}
+
+fn is_negated_or_deliberative_verb_context(
+    text: &str,
+    match_start: usize,
+    match_end: usize,
+) -> bool {
+    let prefix_full = &text[..match_start];
+    let mut clause_start = 0usize;
+    for (idx, ch) in prefix_full.char_indices() {
+        if matches!(ch, '\n' | '.' | ';' | '!' | '?') {
+            clause_start = idx + ch.len_utf8();
+        }
+    }
+    let clause = &prefix_full[clause_start..];
+    let char_count = clause.chars().count();
+    let local_prefix = if char_count > 80 {
+        let skip_chars = char_count - 80;
+        let byte_off = clause
+            .char_indices()
+            .nth(skip_chars)
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+        &clause[byte_off..]
+    } else {
+        clause
+    };
+    let trimmed_prefix = local_prefix.trim_end_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '`' | '\'' | '"' | ':')
+    });
+    if negated_verb_prefix_regex().is_match(trimmed_prefix)
+        || deliberative_verb_prefix_regex().is_match(trimmed_prefix)
+        || hint_echo_dash_prefix_regex().is_match(trimmed_prefix)
+    {
+        return true;
+    }
+
+    let after = text[match_end..].trim_start_matches(['`', '"', '\'', ' ']);
+    after.starts_with('?') || after.to_ascii_lowercase().starts_with("only if relevant")
+}
+
 pub fn strip_injected_memory_hints(text: &str) -> String {
     inline_hints_strip_regex().replace_all(text, " ").into_owned()
 }
@@ -70,12 +134,17 @@ pub fn find_latest_inline_verb(text: &str) -> Option<(usize, usize, String)> {
     let cleaned = strip_injected_memory_hints(text);
     let mut best: Option<(usize, usize, String)> = None;
     for m in brain_tag_regex().find_iter(&cleaned) {
-        if m.as_str().ends_with("/>") || m.as_str().ends_with('>') {
+        if (m.as_str().ends_with("/>") || m.as_str().ends_with('>'))
+            && !is_negated_or_deliberative_verb_context(&cleaned, m.start(), m.end())
+        {
             best = Some((m.start(), m.end(), m.as_str().to_string()));
         }
     }
     for cap in bracket_verb_regex().captures_iter(&cleaned) {
         let Some(full) = cap.get(0) else { continue };
+        if is_negated_or_deliberative_verb_context(&cleaned, full.start(), full.end()) {
+            continue;
+        }
         if best.as_ref().map(|b| full.end() >= b.1).unwrap_or(true) {
             if parse_verb_tag(full.as_str()).is_some() {
                 best = Some((full.start(), full.end(), full.as_str().to_string()));
